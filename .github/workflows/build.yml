@@ -311,7 +311,7 @@ jobs:
         run: |
           tools/retry.sh mkosi $SECUREBOOT --force --profile=live --image-version="$VERSION" build
           mkdir -p out/live
-          mv "mkosi.output/xeeonos_$VERSION.efi" out/live/
+          mv "mkosi.output/xeeonos_$VERSION.efi" "mkosi.output/xeeonos_$VERSION.usr.erofs" "mkosi.output/xeeonos_$VERSION.usr.verity" out/live/
           rm -rf mkosi.output
           ls -lhR out/
 
