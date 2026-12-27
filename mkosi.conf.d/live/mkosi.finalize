@@ -1,0 +1,44 @@
+#!/bin/bash
+# The live ISO runs from memory: everything is in the initrd of its UKI.
+# Unpacked file by file, the system took about 5 GB of RAM before the live
+# system could even start. Instead, /usr becomes one erofs image compressed
+# with LZMA, /live/usr.erofs, which the kernel keeps compressed in memory;
+# /live/init (mkosi.profiles/live/init/live-init.c) mounts it read-only on
+# /usr before systemd starts, as /usr is on an installed XeeonOS.
+set -euo pipefail
+root=$BUILDROOT
+
+# The erofs driver is a module (Arch's kernel): /live/init loads it, and
+# what it needs, from /live/modules in the order written in `order`.
+kver=$(basename "$(find "$root/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n 1)")
+moddir=$root/usr/lib/modules/$kver
+mkdir -p "$root/live/modules"
+line=$(grep -E '(^|/)erofs\.ko[^:]*:' "$moddir/modules.dep")
+# modules.dep: "<module>: <dependency> <its dependency>...": load the last
+# dependency first and erofs itself last.
+read -r -a mods <<<"${line/:/}"
+: >"$root/live/modules/order"
+for ((i = ${#mods[@]} - 1; i >= 0; i--)); do
+    cp "$moddir/${mods[i]}" "$root/live/modules/"
+    basename "${mods[i]}" >>"$root/live/modules/order"
+done
+echo "live: erofs modules: $(tr '\n' ' ' <"$root/live/modules/order")"
+
+# The image. 1 MiB clusters: smaller (close to the old zstd -19 initrd),
+# still fast to read.
+mkfs.erofs -zlzma -C1048576 --quiet "$root/live/usr.erofs" "$root/usr"
+echo "live: /usr packed into $(du -h "$root/live/usr.erofs" | cut -f1)"
+
+# /usr in the initrd: only what mkosi still reads to make the UKI (the
+# kernel, systemd-stub and microcode were already set aside): os-release and
+# the kernel command line. /live/init mounts the image over it.
+keep=$(mktemp -d)
+for f in lib/os-release lib/kernel/cmdline; do
+    if [[ -e $root/usr/$f ]]; then
+        mkdir -p "$keep/$(dirname "$f")"
+        cp -a "$root/usr/$f" "$keep/$f"
+    fi
+done
+find "$root/usr" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+cp -a "$keep/." "$root/usr/"
+rm -rf "$keep"
