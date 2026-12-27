@@ -1444,6 +1444,12 @@ class DockGlass extends Clutter.Actor {
     }
 
     destroy() {
+        // Called twice when the dock goes: by its background's 'destroy'
+        // and by DockGlasses for its container (the second call touched a
+        // disposed glass, desktop stress test 26.12-1T21).
+        if (this._destroyed)
+            return;
+        this._destroyed = true;
         if (this._sleepId)
             GLib.source_remove(this._sleepId);
         this._sleepId = 0;
