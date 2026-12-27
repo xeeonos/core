@@ -316,13 +316,19 @@ Critical or High, with the packages of testing and of stable:
 
 1. testing lacks a fix that the newest Arch snapshot has: Update Arch
    snapshot runs at once with that snapshot and opens its pull request;
-2. stable lacks a fix that the newest green build of testing has: Create
-   new stable runs at once with that commit and opens the pull request for
-   an extra stable version (`26.12.3`), outside the two-week rhythm. The
-   check runs again each time a testing build turns green, so the pull
-   request comes as soon as testing is ready.
+2. stable lacks a fix that the newest green build of testing (or the
+   newest Arch snapshot) has: Update Arch snapshot runs at once with
+   branch `stable` and opens a pull request that changes **only**
+   `Snapshot=` on top of stable as it is (the snapshot of the newest green
+   testing build when it has the fix, already tested there; else the
+   newest). None of the novelties of testing go to stable this way.
+   Merging it publishes the next stable version, outside the two-week
+   rhythm.
 
-Both pull requests wait to be merged by hand, like the others.
+Neither pull request merges by itself. By the owner's standing OK, a
+security pull request is merged as soon as its CI is green, unless
+something blocks it (news or bugs that hold it back, or a fix that needs
+real changes): then the owner decides.
 
 Each advisory acted upon gets an issue labelled `security`, closed by
 itself once neither branch is affected. Medium and low advisories wait for
