@@ -1,12 +1,14 @@
 name: Security check
 
-# Every day, the advisories of the Arch security tracker
+# Started by hand every morning (Run workflow; no GitHub schedule: GitHub
+# starts schedules many hours late), and each time a build of testing turns
+# green: the advisories of the Arch security tracker
 # (security.archlinux.org) against the packages of testing and of stable
 # (tools/arch-snapshot.py security), severities in SEVERITY below. Lower
 # ones wait for the next "Update Arch snapshot".
 #
-# The only automatic part of the Arch cycle, and it only opens pull
-# requests: nothing is merged or published by itself (docs/updates.md).
+# It only opens pull requests: nothing is merged or published by itself
+# (docs/updates.md).
 #
 # - testing lacks a fix that the newest Arch snapshot has: "Update Arch
 #   snapshot" runs at once with that snapshot (unless its open pull request
@@ -22,12 +24,7 @@ name: Security check
 #
 # Each advisory acted upon gets a "security" issue (it notifies the owner),
 # closed by this workflow once neither testing nor stable is affected.
-#
-# Scheduled workflows run from the default branch (stable): a change to the
-# schedule takes effect once it reaches stable.
 on:
-  schedule:
-    - cron: '30 5 * * *'
   workflow_run:
     workflows: [Build]
     types: [completed]
