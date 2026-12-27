@@ -22,7 +22,7 @@ xctl firewall status; \
 for t in xeeonos-update-check xeeonos-scrub xeeonos-health fstrim fwupd-refresh; do echo TIMER-\$t.timer-\$(\$S is-enabled \$t.timer); done; \
 xctl update --check; \
 \$S cat fwupd.service >/dev/null && command -v fwupdmgr >/dev/null && echo HAS-FWUPD; \
-xctl report && tar --zstd -tf /var/tmp/xeeonos-report-*.tar.zst | grep -c .txt | sed s,^,REPORT-FILES-,'" \
+xctl report && tar --zstd -tf /root/xeeonos-report-*.tar.zst | grep -c .txt | sed s,^,REPORT-FILES-,'" \
     --expect "SWAP-/dev/zram0 +partition +100" \
     --expect "SWAP-/swap/swapfile +file +10" \
     --expect "OOMD-WATCHES-SWAP" \

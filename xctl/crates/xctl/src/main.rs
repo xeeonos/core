@@ -160,8 +160,10 @@ Commands:
                          first).
   health                 Is the disk in good shape? (Btrfs errors, SMART;
                          checked daily.)
-  report                 Write a report for a bug (versions, disks, logs)
-                         to /var/tmp, to attach to it.
+  report [--output <folder|file>]
+                         Write a report for a bug (versions, disks, logs),
+                         to attach to it: in your home folder, or there (a
+                         folder gets xeeonos-report-<date>.tar.zst inside).
   graphics-wait [--timeout <seconds>]
                          Wait until the graphics cards have their drivers
                          (at start, before anything graphical; default 30

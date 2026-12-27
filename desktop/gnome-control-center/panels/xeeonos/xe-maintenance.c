@@ -18,6 +18,8 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <glib/gstdio.h>
+
 #include "xeeonos.h"
 
 #define RECOVERY_SERVICE "xeeonos-restart-recovery.service"
@@ -306,11 +308,19 @@ typedef struct {
     GtkWidget *previous;
     GtkWidget *back;
     GtkWidget *report;
+    char *report_dir;   /* where xctl writes the report, until it is saved */
     int seconds;
     gboolean loading;
 } Recovery;
 
 static void recovery_refresh (Recovery *r);
+
+static void
+recovery_free (Recovery *r)
+{
+    g_free (r->report_dir);
+    g_free (r);
+}
 
 static void
 menu_subtitle (Recovery *r)
@@ -432,57 +442,132 @@ back_clicked (Recovery *r)
 }
 
 static void
+folder_opened (GObject *source, GAsyncResult *result, gpointer data)
+{
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GFile) folder = NULL;
+    g_autoptr(GtkFileLauncher) launcher = NULL;
+
+    if (gtk_file_launcher_open_containing_folder_finish (GTK_FILE_LAUNCHER (source), result, &error))
+        return;
+    /* No file manager answered: open the folder itself. */
+    g_warning ("Could not show the report in Files: %s", error->message);
+    folder = g_file_get_parent (gtk_file_launcher_get_file (GTK_FILE_LAUNCHER (source)));
+    launcher = gtk_file_launcher_new (folder);
+    gtk_file_launcher_launch (launcher, NULL, NULL, NULL, NULL);
+}
+
+static void
 open_folder (GtkWidget *button, const char *path)
 {
     g_autoptr(GFile) file = g_file_new_for_path (path);
     g_autoptr(GtkFileLauncher) launcher = gtk_file_launcher_new (file);
 
-    gtk_file_launcher_open_containing_folder (launcher, GTK_WINDOW (gtk_widget_get_root (button)), NULL, NULL, NULL);
+    gtk_file_launcher_open_containing_folder (launcher, GTK_WINDOW (gtk_widget_get_root (button)), NULL, folder_opened, NULL);
+}
+
+static void
+report_saved (GtkWidget *page, const char *path)
+{
+    g_autofree char *body = g_strdup_printf (XE_("Attach it to the report of the problem. It holds versions, disks and logs, no passwords, keys or personal files.\n\n%s"), path);
+    AdwDialog *dialog = adw_alert_dialog_new (XE_("Report Created"), body);
+    GtkWidget *show = gtk_button_new_with_mnemonic (XE_("_Show in Files"));
+
+    adw_alert_dialog_add_response (ADW_ALERT_DIALOG (dialog), "close", XE_("_Close"));
+    gtk_widget_set_halign (show, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class (show, "pill");
+    g_signal_connect_data (show, "clicked", G_CALLBACK (open_folder), g_strdup (path),
+                           (GClosureNotify) (void (*) (void)) g_free, 0);
+    adw_alert_dialog_set_extra_child (ADW_ALERT_DIALOG (dialog), show);
+    adw_dialog_present (dialog, page);
+}
+
+/* xctl writes the report, as this user's file, in a folder of theirs in
+ * /tmp; it then goes where they choose (cancel = not wanted, removed). */
+static void
+save_chosen (GObject *source, GAsyncResult *result, gpointer data)
+{
+    GtkWidget *page = data;
+    GFile *temp = g_object_get_data (source, "xe-report");
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GFile) dest = gtk_file_dialog_save_finish (GTK_FILE_DIALOG (source), result, &error);
+    g_autoptr(GFile) folder = g_file_get_parent (temp);
+
+    if (dest == NULL) {
+        g_file_delete (temp, NULL, NULL);
+        g_file_delete (folder, NULL, NULL);
+    } else if (g_file_move (temp, dest, G_FILE_COPY_OVERWRITE, NULL, NULL, NULL, &error)) {
+        g_autofree char *path = g_file_get_path (dest);
+        g_file_delete (folder, NULL, NULL);
+        report_saved (page, path);
+    } else {
+        g_autofree char *at = g_file_get_path (temp);
+        g_autofree char *why = g_strdup_printf ("%s\n\n%s", error->message, at);
+        xe_alert (page, XE_("Could not save the report"), why);
+    }
+    g_object_unref (page);
 }
 
 static void
 reported (gboolean ok, const char *out, const char *err, gpointer data)
 {
     Recovery *r = g_object_get_data (G_OBJECT (data), "xe-recovery");
+    g_autofree char *folder = g_steal_pointer (&r->report_dir);
 
     gtk_widget_set_sensitive (r->report, TRUE);
     if (ok) {
-        /* "Report written to /var/tmp/xeeonos-report-....tar.zst" */
+        /* "Report written to /tmp/xeeonos-report-XXXXXX/xeeonos-report-<date>.tar.zst" */
         const char *at = strstr (out, "Report written to ");
         g_autofree char *path = NULL;
-        g_autofree char *body = NULL;
-        AdwDialog *dialog;
+        g_autoptr(GFile) temp = NULL;
+        g_autoptr(GFile) home = NULL;
+        g_autofree char *name = NULL;
+        GtkFileDialog *dialog;
 
-        if (at != NULL) {
-            const char *end;
-            at += strlen ("Report written to ");
-            end = strchr (at, '\n');
-            path = end ? g_strndup (at, end - at) : g_strdup (at);
+        if (at == NULL) {
+            if (folder != NULL)
+                g_rmdir (folder);
+            xe_alert (GTK_WIDGET (r->page), XE_("No report was created"), XE_("It did not work."));
+            g_object_unref (r->page);
+            return;
         }
-        body = g_strdup_printf (XE_("Attach it to the report of the problem. It holds versions, disks and logs, no passwords, keys or personal files.\n\n%s"), path ? path : "");
-        dialog = adw_alert_dialog_new (XE_("Report Created"), body);
-        adw_alert_dialog_add_response (ADW_ALERT_DIALOG (dialog), "close", XE_("_Close"));
-        if (path != NULL) {
-            GtkWidget *show = gtk_button_new_with_mnemonic (XE_("_Show in Files"));
-            gtk_widget_set_halign (show, GTK_ALIGN_CENTER);
-            gtk_widget_add_css_class (show, "pill");
-            g_signal_connect_data (show, "clicked", G_CALLBACK (open_folder), g_strdup (path),
-                                   (GClosureNotify) (void (*) (void)) g_free, 0);
-            adw_alert_dialog_set_extra_child (ADW_ALERT_DIALOG (dialog), show);
-        }
-        adw_dialog_present (dialog, GTK_WIDGET (r->page));
+        at += strlen ("Report written to ");
+        path = g_strndup (at, strcspn (at, "\n"));
+        temp = g_file_new_for_path (path);
+        home = g_file_new_for_path (g_get_home_dir ());
+        name = g_file_get_basename (temp);
+        dialog = gtk_file_dialog_new ();
+        gtk_file_dialog_set_title (dialog, XE_("Save the Report"));
+        gtk_file_dialog_set_initial_folder (dialog, home);
+        gtk_file_dialog_set_initial_name (dialog, name);
+        g_object_set_data_full (G_OBJECT (dialog), "xe-report", g_steal_pointer (&temp), g_object_unref);
+        /* The page reference passes to save_chosen. */
+        gtk_file_dialog_save (dialog, GTK_WINDOW (gtk_widget_get_root (GTK_WIDGET (r->page))), NULL,
+                              save_chosen, r->page);
+        g_object_unref (dialog);
+        return;
     } else if (!xe_cancelled (err)) {
         g_autofree char *why = xe_error_text (err, XE_("It did not work."));
         xe_alert (GTK_WIDGET (r->page), XE_("No report was created"), why);
     }
+    if (folder != NULL)
+        g_rmdir (folder);
     g_object_unref (r->page);
 }
 
 static void
 report_clicked (Recovery *r)
 {
-    const char *args[] = { "report", NULL };
+    g_autoptr(GError) error = NULL;
+    const char *args[] = { "report", "--output", NULL, NULL };
 
+    g_clear_pointer (&r->report_dir, g_free);
+    r->report_dir = g_dir_make_tmp ("xeeonos-report-XXXXXX", &error);
+    if (r->report_dir == NULL) {
+        xe_alert (GTK_WIDGET (r->page), XE_("No report was created"), error->message);
+        return;
+    }
+    args[2] = r->report_dir;
     gtk_widget_set_sensitive (r->report, FALSE);
     xe_admin (args, NULL, reported, g_object_ref (r->page));
 }
@@ -497,7 +582,7 @@ xe_recovery_page_new (void)
     GtkWidget *row, *button;
 
     r->page = xe_page_new (XE_("Startup & Recovery"), "xeeonos-recovery", &prefs);
-    g_object_set_data_full (G_OBJECT (r->page), "xe-recovery", r, g_free);
+    g_object_set_data_full (G_OBJECT (r->page), "xe-recovery", r, (GDestroyNotify) recovery_free);
 
     group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (group, XE_("Startup"));
