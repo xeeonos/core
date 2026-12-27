@@ -63,15 +63,16 @@ To try an image by hand: download the artifact `disk-image` or
 
 ## The calendar (Arch snapshot and stable)
 
-Only the Security check runs by itself, and it only opens pull requests:
-nothing is merged or published by itself
+GitHub runs no schedule (it starts them many hours late), and nothing is
+merged or published by itself. The Security check also runs after every
+green testing build, and it only opens pull requests
 ([updates.md](updates.md#arch-snapshots) has the details).
 
 | When | Workflow | What |
 |---|---|---|
 | By hand, usually Tuesday | **Update Arch snapshot** | a pull request that moves testing to the newest Arch snapshot; a broken patch is fixed in the same pull request |
 | By hand, usually every other Monday, after your OK | **Create new stable** (Run workflow on `testing`) | a pull request testing -> stable |
-| Every day, and whenever a testing build turns green | **Security check** | Critical and High security fixes: opens the pull requests above at once |
+| By hand every morning, and whenever a testing build turns green | **Security check** | Critical and High security fixes: opens the pull requests above at once |
 
 Each pull request runs its CI and waits: merge it by hand once it is green,
 and the merge publishes (testing, or the next stable version). Red CI
@@ -90,7 +91,7 @@ publishes nothing.
 - `security`: a security update has its pull requests: merge them once
   green. The issue closes by itself once testing and stable both have the
   fix. When Arch news or bugs hold it back, a comment on the issue asks you
-  to decide. Wait (the daily check opens the pull request once nothing
+  to decide. Wait (the next check opens the pull request once nothing
   holds it back), or ship
   it now: Actions → Update Arch snapshot → "Run workflow" with the date in
   the comment and `accept_problems` on.
@@ -102,8 +103,8 @@ publishes nothing.
 workflow" (a date `YYYY/MM/DD`, or empty for the newest); Actions → **Create
 new stable** → "Run workflow" on `testing` (testing as it is now).
 
-The Security check's schedule runs from the default branch (`stable`): a
-change to it takes effect once it reaches stable. A push to stable that
+The Security check after a testing build runs from the default branch
+(`stable`): a change to it takes effect once it reaches stable. A push to stable that
 changes only `.github/` or `docs/` publishes nothing.
 
 The secret `XEEONOS_BOT_TOKEN` is needed (already set up): GitHub → your
@@ -174,7 +175,7 @@ the XeeonOS pages of Settings ([settings.md](settings.md)), delta updates
 ([updates.md](updates.md#delta-updates)), logo, Plymouth and quiet boot,
 suspend then hibernate (`xctl power`), graphical installer, setup and
 Recovery, video and keyboard drivers in the initrd, the calendar of Arch
-snapshots and stable versions with the daily security check.
+snapshots and stable versions with the security check.
 
 Still to do:
 

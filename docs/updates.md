@@ -279,13 +279,15 @@ nothing until it has a newer one.
 XeeonOS is built from a dated snapshot of the Arch Linux Archive
 (`Snapshot=` in `mkosi.conf`). It moves only through pull requests, and
 **nothing is merged or published by itself**: GitHub runs no schedule
-except the daily Security check, which at most opens pull requests.
+(it starts them many hours late). The Security check is started by hand
+every morning and after every green testing build, and at most opens pull
+requests.
 
 | When | Workflow | What |
 |---|---|---|
 | By hand, usually Tuesday | **Update Arch snapshot** (`snapshot.yml`) | a pull request that moves testing to the newest complete snapshot (Monday's on a Tuesday); its CI runs, a broken patch is fixed in the same pull request, and merging it publishes testing |
 | By hand, usually every other Monday, after the owner's OK | **Create new stable** (`release.yml`, on `testing`) | a pull request testing -> stable (`head`: testing now; `settled`: the newest green commit whose snapshot has been on testing for at least 5 days); merging it once green publishes the next stable version |
-| Every day 05:30 UTC, and whenever a testing build turns green | **Security check** (`security.yml`) | security fixes: opens the pull requests above at once (below) |
+| By hand every morning, and whenever a testing build turns green | **Security check** (`security.yml`) | security fixes: opens the pull requests above at once (below) |
 
 **Before moving testing**, `tools/arch-snapshot.py report` checks:
 
@@ -307,7 +309,8 @@ you, and says why. Otherwise the pull request
 CI runs. It is not merged by itself: merged by hand, testing publishes; red,
 it is fixed in the same pull request.
 
-**Security.** Every day `tools/arch-snapshot.py security` compares the
+**Security.** Every morning (by hand) and after every green testing
+build, `tools/arch-snapshot.py security` compares the
 advisories of the Arch security tracker (security.archlinux.org), severity
 Critical or High, with the packages of testing and of stable:
 
@@ -328,7 +331,7 @@ the weekly update.
 **A security update and a problem at the same time: you decide.** If Arch
 news or bugs hold back the snapshot that has the fix (Critical or High
 alike), no pull request is opened: the run comments on the `security`
-issue what holds it back and how to ship anyway. Either wait (the daily
+issue what holds it back and how to ship anyway. Either wait (the next
 check opens the pull request once nothing holds it back: news read, bug
 closed in Arch), or
 ship it now: Actions → Update Arch snapshot → Run workflow with that date
@@ -356,8 +359,8 @@ empty for the newest); Actions → Create new stable → Run workflow on
 Arch supports only whole upgrades: XeeonOS always moves the whole
 snapshot, never single packages.
 
-The Security check's schedule runs from the default branch (`stable`), so
-the workflows change on both branches. A push to stable that changes only
+The Security check after a testing build (`workflow_run`) runs from the
+default branch (`stable`), so the workflows change on both branches. A push to stable that changes only
 `.github/` or `docs/` publishes nothing (`stable.yml`).
 
 ## Signing key

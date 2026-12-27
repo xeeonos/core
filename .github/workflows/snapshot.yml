@@ -210,7 +210,7 @@ jobs:
             for group in ${SECURITY//,/ }; do
               number=$(tools/issues.sh find security "$group")
               [[ -n $number ]] && tools/issues.sh comment "$number" \
-                "**Held back**: the Arch snapshot $NEW has the fix, but Arch news or bugs hold it back (issues arch-news / arch-bug, run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Your decision: wait (the daily Security check opens the pull request once nothing holds it back), or ship it now: Actions → Update Arch snapshot → Run workflow, date $NEW, accept_problems on."
+                "**Held back**: the Arch snapshot $NEW has the fix, but Arch news or bugs hold it back (issues arch-news / arch-bug, run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Your decision: wait (the next Security check opens the pull request once nothing holds it back), or ship it now: Actions → Update Arch snapshot → Run workflow, date $NEW, accept_problems on."
             done
           fi
           # Nothing to open an issue about: a red run is the notice.
