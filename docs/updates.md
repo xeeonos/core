@@ -190,16 +190,14 @@ in January):
 **Everything enters stable through a pull request, and every merge is
 published.** There are two ways in:
 
-- **Ordinary updates**, by themselves (see "Arch snapshots" below):
-  every Tuesday **Update Arch snapshot** moves `testing` to a new Arch
-  snapshot; every other Monday **Create new stable**
-  (`.github/workflows/release.yml`) freezes a green commit of testing in a
-  branch `new-stable-<run>` and opens a pull request from it to `stable`.
-  Both pull requests merge themselves when green. The one to stable waits
-  for its own Build (`.github/workflows/stable-merge.yml`, label
-  `stable-auto-merge`), never just for the checks its commit already has
-  from testing. Create new stable can also be run by hand (Run workflow, on
-  `testing`).
+- **Ordinary updates**, started by hand (see "Arch snapshots" below):
+  usually on Tuesday **Update Arch snapshot** opens a pull request that
+  moves `testing` to a new Arch snapshot; usually every other Monday
+  **Create new stable** (`.github/workflows/release.yml`, Run workflow on
+  `testing`) freezes a commit of testing in a branch `new-stable-<run>` and
+  opens a pull request from it to `stable`. Neither merges by itself: each
+  is merged by hand once its own Build is green, and the one to stable only
+  after the owner's OK.
 - **Everything else, by hand**: a pull request to `stable` made for the
   purpose: a fix of xctl or of the configuration taken from testing
   (cherry-pick, same Arch snapshot), or an urgent security update, which
@@ -278,15 +276,15 @@ nothing until it has a newer one.
 ### Arch snapshots
 
 XeeonOS is built from a dated snapshot of the Arch Linux Archive
-(`Snapshot=` in `mkosi.conf`). It moves by itself, on a fixed calendar
-(times in Rome; GitHub's schedules are in UTC, so each workflow has a
-winter and a summer schedule and `tools/rome-time.sh` keeps the right one):
+(`Snapshot=` in `mkosi.conf`). It moves only through pull requests, and
+**nothing is merged or published by itself**: GitHub runs no schedule
+except the daily Security check, which at most opens pull requests.
 
 | When | Workflow | What |
 |---|---|---|
-| Tuesday 22:00 | **Update Arch snapshot** (`snapshot.yml`) | testing moves to Monday's snapshot |
-| Every other Monday 19:00, from 2026-12-21 | **Create new stable** (`release.yml`) | stable gets the newest green testing commit whose snapshot has been on testing for at least 5 days |
-| Every day 06:30 (winter), and whenever a testing build turns green | **Security check** (`security.yml`) | security fixes, at once (below) |
+| By hand, usually Tuesday | **Update Arch snapshot** (`snapshot.yml`) | a pull request that moves testing to the newest complete snapshot (Monday's on a Tuesday); its CI runs, a broken patch is fixed in the same pull request, and merging it publishes testing |
+| By hand, usually every other Monday, after the owner's OK | **Create new stable** (`release.yml`, on `testing`) | a pull request testing -> stable (`head`: testing now; `settled`: the newest green commit whose snapshot has been on testing for at least 5 days); merging it once green publishes the next stable version |
+| Every day 05:30 UTC, and whenever a testing build turns green | **Security check** (`security.yml`) | security fixes: opens the pull requests above at once (below) |
 
 **Before moving testing**, `tools/arch-snapshot.py report` checks:
 
@@ -304,20 +302,23 @@ If anything holds it back, testing stays on its snapshot that week, and
 the run comments on the issues that hold it. A news feed or bug tracker
 that cannot be read holds it back too: the run fails, so GitHub notifies
 you, and says why. Otherwise the pull request
-`arch-snapshot-testing` is opened with auto-merge: green, it merges and
-testing publishes; red, nothing is published (the failed run notifies).
+`arch-snapshot-testing` is opened (or moved, if one is still open) and its
+CI runs. It is not merged by itself: merged by hand, testing publishes; red,
+it is fixed in the same pull request.
 
 **Security.** Every day `tools/arch-snapshot.py security` compares the
 advisories of the Arch security tracker (security.archlinux.org), severity
 Critical or High, with the packages of testing and of stable:
 
 1. testing lacks a fix that the newest Arch snapshot has: Update Arch
-   snapshot runs at once with that snapshot;
+   snapshot runs at once with that snapshot and opens its pull request;
 2. stable lacks a fix that the newest green build of testing has: Create
-   new stable runs at once with that commit, as an extra stable version
-   (`26.12.3`), outside the two-week calendar. The check runs again each
-   time a testing build turns green, so stable follows as soon as testing
-   is ready.
+   new stable runs at once with that commit and opens the pull request for
+   an extra stable version (`26.12.3`), outside the two-week rhythm. The
+   check runs again each time a testing build turns green, so the pull
+   request comes as soon as testing is ready.
+
+Both pull requests wait to be merged by hand, like the others.
 
 Each advisory acted upon gets an issue labelled `security`, closed by
 itself once neither branch is affected. Medium and low advisories wait for
@@ -325,9 +326,10 @@ the weekly update.
 
 **A security update and a problem at the same time: you decide.** If Arch
 news or bugs hold back the snapshot that has the fix (Critical or High
-alike), nothing goes out by itself: the run comments on the `security`
-issue what holds it back and how to ship anyway. Either wait (it goes out
-by itself once nothing holds it back: news read, bug closed in Arch), or
+alike), no pull request is opened: the run comments on the `security`
+issue what holds it back and how to ship anyway. Either wait (the daily
+check opens the pull request once nothing holds it back: news read, bug
+closed in Arch), or
 ship it now: Actions → Update Arch snapshot → Run workflow with that date
 and `accept_problems` on. The bugs shipped that way get an issue labelled
 `accepted-bug`; every later Update Arch snapshot checks whether a snapshot
@@ -335,31 +337,27 @@ has the fix (the bug is closed in Arch before that day): it closes the
 issue once testing is on such a snapshot (merged, not only proposed), and
 comments on it otherwise.
 
-**Stable waits for an OK while testing has accepted bugs.** As long as an
-`accepted-bug` issue is open, neither the calendar nor the security check
-moves stable: they open an issue labelled `stable-waits` instead. Closing
-it is the OK (Create new stable runs at once, with the newest green testing
-build); running Create new stable by hand is an OK too. If you leave it
-open, the Update Arch snapshot run that closes the last `accepted-bug`
-issue (its fix is on testing) closes it and starts Create new stable by
-itself.
+**Accepted bugs and stable.** While an `accepted-bug` issue is open, the
+pull request of Create new stable lists those bugs, so the OK to merge it
+is given knowing them.
 
 **Notifications.** The issues are opened by the workflows' own token, so
 they notify the owner of the repository (who is assigned to them): only
-when something holds a snapshot back, when a security update goes out or
-needs your decision, when stable waits for your OK, or when an accepted
-bug is still not fixed. The pull requests are opened with
+when something holds a snapshot back, when a security update has its pull
+requests or needs your decision, or when an accepted bug is still not
+fixed. The pull requests are opened with
 `XEEONOS_BOT_TOKEN` (pull requests opened with the workflow's own token
 would not start the CI).
 
 **By hand.** Actions → Update Arch snapshot → Run workflow (a date, or
 empty for the newest); Actions → Create new stable → Run workflow on
-`testing` (testing as it is now, or the commit the calendar would take).
+`testing` (`head`, `green` or `settled`).
 Arch supports only whole upgrades: XeeonOS always moves the whole
 snapshot, never single packages.
 
-Scheduled workflows run from the default branch (`stable`): a change to a
-schedule takes effect once it reaches stable.
+The Security check's schedule runs from the default branch (`stable`), so
+the workflows change on both branches. A push to stable that changes only
+`.github/` or `docs/` publishes nothing (`stable.yml`).
 
 ## Signing key
 
