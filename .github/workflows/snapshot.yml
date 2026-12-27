@@ -4,11 +4,11 @@ name: Update Arch snapshot
 # mkosi.conf): new kernel, libraries and security fixes, while every build
 # stays reproducible (docs/updates.md, "Arch snapshots").
 #
-# When:
-# - every Tuesday at 22:00 in Rome, to Monday's snapshot;
+# When (no schedule: the owner decides when testing moves, docs/updates.md):
+# - by hand (Actions > Update Arch snapshot > Run workflow), usually on
+#   Tuesday, to Monday's snapshot;
 # - when security.yml finds a security fix that testing lacks, to the
-#   newest snapshot (input "security");
-# - by hand (Actions > Update Arch snapshot > Run workflow).
+#   newest snapshot (input "security").
 #
 # Before moving, tools/arch-snapshot.py checks the Arch news published since
 # the current snapshot and the open critical/high bugs of the Arch bug
@@ -28,22 +28,15 @@ name: Update Arch snapshot
 # every later run checks whether a snapshot has the fix: it closes the issue
 # once testing is on such a snapshot, and comments on it otherwise.
 #
-# Otherwise it opens (or moves) the pull request arch-snapshot-testing with
-# auto-merge: green CI merges it and testing publishes; red CI publishes
-# nothing.
+# Otherwise it opens (or moves) the pull request arch-snapshot-testing and
+# its CI runs. It is never merged by itself: merging it (by hand) publishes
+# testing; a red CI is fixed in the same pull request.
 #
 # Needs the secret XEEONOS_BOT_TOKEN (Contents and Pull requests
 # read/write): pull requests opened with the workflow's own token would not
 # start the CI. The issues are opened with the workflow's own token, so that
 # they notify the owner.
-#
-# Scheduled workflows run from the default branch (stable): a change to the
-# schedule takes effect once it reaches stable.
 on:
-  schedule:
-    # 22:00 in Rome: 21:00 UTC in winter, 20:00 UTC in summer.
-    - cron: '0 21 * * 2'
-    - cron: '0 20 * * 2'
   workflow_dispatch:
     inputs:
       date:
@@ -83,18 +76,7 @@ jobs:
           ref: testing
           persist-credentials: false
 
-      - name: On time in Rome?
-        if: github.event_name == 'schedule'
-        env:
-          CRON: ${{ github.event.schedule }}
-        run: |
-          if ! tools/rome-time.sh "$CRON" 22; then
-            echo "Not 22:00 in Rome: the other schedule runs today." >> "$GITHUB_STEP_SUMMARY"
-            echo "STOP=1" >> "$GITHUB_ENV"
-          fi
-
       - name: Pick the snapshot
-        if: env.STOP != '1'
         env:
           WANTED: ${{ inputs.date }}
         run: |
@@ -109,16 +91,9 @@ jobs:
               exit 1
             fi
           else
-            # Scheduled: Monday's snapshot, also when GitHub starts the
-            # Tuesday schedule late (even on Wednesday). By hand: yesterday's.
-            # Today's may still be being written.
-            if [[ $GITHUB_EVENT_NAME == schedule ]]; then
-              start=$(( $(date -u +%u) - 1 ))
-              (( start == 0 )) && start=7
-            else
-              start=1
-            fi
-            for days in $(seq "$start" $(( start + 6 ))); do
+            # The newest complete one: yesterday's (today's may still be
+            # being written), or the day before, and so on.
+            for days in $(seq 1 7); do
               date=$(date -u -d "$days days ago" +%Y/%m/%d)
               exists "$date" && break
               date=""
@@ -235,7 +210,7 @@ jobs:
             for group in ${SECURITY//,/ }; do
               number=$(tools/issues.sh find security "$group")
               [[ -n $number ]] && tools/issues.sh comment "$number" \
-                "**Held back**: the Arch snapshot $NEW has the fix, but Arch news or bugs hold it back (issues arch-news / arch-bug, run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Your decision: wait (it goes out by itself once nothing holds it back), or ship it now: Actions → Update Arch snapshot → Run workflow, date $NEW, accept_problems on."
+                "**Held back**: the Arch snapshot $NEW has the fix, but Arch news or bugs hold it back (issues arch-news / arch-bug, run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Your decision: wait (the next Security check opens the pull request once nothing holds it back), or ship it now: Actions → Update Arch snapshot → Run workflow, date $NEW, accept_problems on."
             done
           fi
           # Nothing to open an issue about: a red run is the notice.
@@ -274,7 +249,7 @@ jobs:
               echo "**Shipped despite the problems below (accepted by hand)**: they have \"accepted-bug\" / \"arch-news\" issues."
               echo
             fi
-            echo "Merged by itself when the CI is green (auto-merge); nothing is published if it is red."
+            echo "**Not merged by itself**: merging it (by hand, once the CI is green) publishes testing. If the CI is red, fix it in this pull request."
             echo
             cat "$RUNNER_TEMP/report.md"
           } > "$RUNNER_TEMP/body.md"
@@ -285,11 +260,12 @@ jobs:
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" \
               -f title="$title" -F body=@"$RUNNER_TEMP/body.md" --silent
             gh pr ready "$number" || true
+            # Older pull requests of this workflow had auto-merge on.
+            gh pr merge "$number" --disable-auto || true
           else
             number=$(gh api "repos/$GITHUB_REPOSITORY/pulls" -f base="$BASE" -f head="$branch" \
               -f title="$title" -F body=@"$RUNNER_TEMP/body.md" --jq .number)
           fi
-          gh pr merge "$number" --auto --merge
           echo "PR=$number" >> "$GITHUB_ENV"
           echo "Pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$number" >> "$GITHUB_STEP_SUMMARY"
 
@@ -317,18 +293,3 @@ jobs:
               *) tools/issues.sh comment "$number" "Could not check whether $where fixes it: look by hand." ;;
             esac
           done
-          # The last accepted bug is fixed on testing: a stable that waited
-          # for it goes now. (Issues closed with the workflow's own token
-          # start no workflow, so release.yml is started here.)
-          if [[ -z $(tools/issues.sh numbers accepted-bug open) ]]; then
-            waits=$(tools/issues.sh numbers stable-waits open)
-            if [[ -n $waits ]]; then
-              gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" \
-                -f ref=testing -f "inputs[candidate]=green" \
-                -f "inputs[reason]=The accepted Arch bugs are fixed on testing (stable waited for them)." \
-                -f "inputs[auto_merge]=true" --silent
-              for n in $waits; do
-                tools/issues.sh close "$n" "The accepted bugs are fixed on testing: Create new stable started by itself."
-              done
-            fi
-          fi
