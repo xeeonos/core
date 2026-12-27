@@ -18,6 +18,7 @@
 # the run (GITHUB_TRIGGERING_ACTOR, unless it is a bot). An organization
 # cannot be assigned: GitHub refused the whole issue (HTTP 422).
 set -euo pipefail
+[[ -n ${ISSUES_TRACE:-} ]] && set -x
 repo=${GITHUB_REPOSITORY:?}
 owner=${GITHUB_REPOSITORY_OWNER:-${repo%%/*}}
 
@@ -63,8 +64,8 @@ open)
         # On a refusal, GitHub's reason in the log (gh says only "Validation
         # Failed").
         if ! reply=$(gh api "repos/$repo/issues" -f title="$title" \
-            -F body=@"$body.full" -f "labels[]=$label" "${assign[@]}" 2>&1); then
-            echo "cannot open the issue \"$title\": $reply" >&2
+            -F body=@"$body.full" -f "labels[]=$label" "${assign[@]}" 2>"$body.err"); then
+            echo "cannot open the issue \"$title\": $(cat "$body.err") $reply" >&2
             exit 1
         fi
         number=$(jq -r .number <<< "$reply")
