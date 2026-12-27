@@ -211,10 +211,10 @@ pub fn run_install(args: &[String]) -> Result<()> {
                 return Err(err("give the disk with --disk (no terminal to ask on)"));
             }
             let Some((language, keyboard)) = crate::setup::ask_installer_locale()? else {
-                return Err(err("stopped; nothing was changed"));
+                return stopped();
             };
             if !show_checks()? {
-                return Err(err("stopped; nothing was changed"));
+                return stopped();
             }
             // As in the graphical installer: the network before the choices,
             // when the system is downloaded.
@@ -223,7 +223,7 @@ pub fn run_install(args: &[String]) -> Result<()> {
             }
             let disks = disks::disks(false)?;
             let Some(mut p) = editor::choose(disks)? else {
-                return Err(err("stopped; nothing was changed"));
+                return stopped();
             };
             p.encrypt = ui::yes_no(
                 &tr("Disk password"),
@@ -256,7 +256,7 @@ pub fn run_install(args: &[String]) -> Result<()> {
         return Err(err(layout.errors.join("\n")));
     }
     if !a.yes && a.plan.is_none() && !editor::confirm(&disk, &plan, &ops)? {
-        return Err(err("stopped; nothing was changed"));
+        return stopped();
     }
 
     // 2. The installation itself. Under the progress bar of the windows,
@@ -586,6 +586,13 @@ fn show_checks() -> Result<bool> {
 
 fn size_of(file: &Path) -> u64 {
     fs::metadata(file).map(|m| m.len()).unwrap_or(0)
+}
+
+/// The person said No (or Back) before anything was written: not an error,
+/// so Recovery goes back to its menu instead of "It did not work".
+fn stopped() -> Result<()> {
+    println!("Stopped: nothing was changed.");
+    Ok(())
 }
 
 /// Free bytes in an existing EFI System Partition (mounted read-only).

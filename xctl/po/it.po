@@ -534,6 +534,12 @@ msgstr "Tutti i dati verranno cancellati al riavvio."
 msgid "Restart"
 msgstr "Riavvia"
 
+msgid "Done. Restart now to start the previous version?"
+msgstr "Fatto. Riavviare ora per usare la versione precedente?"
+
+msgid "Nothing was installed: this is already the newest version of XeeonOS."
+msgstr "Non è stato installato nulla: questa è già la versione più recente di XeeonOS."
+
 msgid "Done. Restart now to start the new version?"
 msgstr "Fatto. Riavviare ora per usare la nuova versione?"
 

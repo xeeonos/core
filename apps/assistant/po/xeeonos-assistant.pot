@@ -563,10 +563,19 @@ msgstr ""
 msgid "XeeonOS {version} · What do you want to do?"
 msgstr ""
 
-msgid "Done"
+msgid "This is already the newest version of XeeonOS."
+msgstr ""
+
+msgid "The extensions turned on here are not ready for the newest version yet. Try again later."
 msgstr ""
 
 msgid "It did not work"
+msgstr ""
+
+msgid "Nothing to Install"
+msgstr ""
+
+msgid "Done"
 msgstr ""
 
 msgid "Back to Recovery"

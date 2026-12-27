@@ -653,6 +653,15 @@ msgstr ""
 msgid "XeeonOS {version} · What do you want to do?"
 msgstr "XeeonOS {version} · O que você quer fazer?"
 
+msgid "This is already the newest version of XeeonOS."
+msgstr "Esta já é a versão mais recente do XeeonOS."
+
+msgid "The extensions turned on here are not ready for the newest version yet. Try again later."
+msgstr "As extensões ativadas aqui ainda não estão prontas para a versão mais recente. Tente novamente mais tarde."
+
+msgid "Nothing to Install"
+msgstr "Nada para instalar"
+
 msgid "Done"
 msgstr "Concluído"
 

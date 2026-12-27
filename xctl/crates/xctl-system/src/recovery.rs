@@ -283,8 +283,11 @@ fn perform(action: &str, yes: bool, unlocked: Option<&str>) -> Result<()> {
             } else {
                 Vec::new()
             };
-            boot::rollback(&args)?;
-            offer_reboot(yes)
+            // No to "Go back?": back to the menu, nothing to restart for.
+            if !boot::rollback_done(&args)? {
+                return Ok(());
+            }
+            offer_reboot(yes, &tr("Done. Restart now to start the previous version?"))
         }
         "restore" => crate::snapshots::screen(),
         "network" => crate::network::screen().map(|_| ()),
@@ -315,7 +318,18 @@ fn reinstall(yes: bool) -> Result<()> {
         return Ok(());
     }
     update::run(&[])?;
-    offer_reboot(yes)
+    // Already the newest version (or not installable yet, see `update`):
+    // nothing new to start, so no "Done, restart".
+    if update::installed().is_none() {
+        if !yes {
+            ui::message(
+                &tr("Reinstall XeeonOS"),
+                &tr("Nothing was installed: this is already the newest version of XeeonOS."),
+            )?;
+        }
+        return Ok(());
+    }
+    offer_reboot(yes, &tr("Done. Restart now to start the new version?"))
 }
 
 /// A shell, for an administrator: the one who unlocked Recovery (no
@@ -493,15 +507,11 @@ fn hash_matches(password: &str, hash: &str) -> bool {
     out.to_bytes() == hash.as_bytes()
 }
 
-fn offer_reboot(yes: bool) -> Result<()> {
+fn offer_reboot(yes: bool, question: &str) -> Result<()> {
     if yes {
         return Ok(());
     }
-    if ui::yes_no(
-        &tr("Restart"),
-        &tr("Done. Restart now to start the new version?"),
-        false,
-    )? {
+    if ui::yes_no(&tr("Restart"), question, false)? {
         reboot()
     } else {
         Ok(())
