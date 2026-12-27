@@ -617,6 +617,15 @@ msgstr ""
 msgid "Restart to start the previous version."
 msgstr ""
 
+msgid "Taken by hand"
+msgstr ""
+
+msgid "Before a restore"
+msgstr ""
+
+msgid "Before {version}"
+msgstr ""
+
 msgid "Restore and Restart"
 msgstr ""
 

@@ -533,7 +533,10 @@ fn forget(version: &str) -> Result<()> {
             )?;
         }
     }
-    println!("The copy of XeeonOS {version} on this computer was removed; installing it again.");
+    println!(
+        "The copy of XeeonOS {} on this computer was removed; installing it again.",
+        crate::version::display(version)
+    );
     Ok(())
 }
 

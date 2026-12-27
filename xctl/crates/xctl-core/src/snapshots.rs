@@ -183,7 +183,10 @@ fn label(name: &str) -> String {
         "manual" => "taken by hand".to_string(),
         "before-restore" => "before a restore".to_string(),
         r => match r.strip_prefix("before-") {
-            Some(version) => format!("before the update to {version}"),
+            Some(version) => format!(
+                "before the update to {}",
+                crate::version::labeled(version, None)
+            ),
             None => r.to_string(),
         },
     };
@@ -232,6 +235,10 @@ mod label_tests {
         assert_eq!(
             label("2026-12-03_221005-before-restore"),
             "2026-12-03 22:10  before a restore"
+        );
+        assert_eq!(
+            label("2026-12-27_203000-before-27.0-1T34"),
+            "2026-12-27 20:30  before the update to 27 (testing build), build number 1T34"
         );
         assert_eq!(label("odd"), "odd");
     }

@@ -983,3 +983,12 @@ msgstr "{version} (build di sviluppo)"
 
 msgid "{version}, build number {code}"
 msgstr "{version}, numero build {code}"
+
+msgid "Taken by hand"
+msgstr "Creato a mano"
+
+msgid "Before a restore"
+msgstr "Prima di un ripristino"
+
+msgid "Before {version}"
+msgstr "Prima di {version}"
