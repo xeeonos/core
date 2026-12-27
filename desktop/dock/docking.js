@@ -316,6 +316,7 @@ const DockedDash = GObject.registerClass({
                 y_align: Clutter.ActorAlign.CENTER,
             },
         });
+        this.dash.onScreen = () => this._slider.slideX > 0;
 
         // This is the actor whose hover status us tracked for autohide
         this._box = new St.BoxLayout({

@@ -753,6 +753,13 @@ export const DockDash = GObject.registerClass({
         this._queueRedisplay();
     }
 
+    // XeeonOS: is any of the dock on the screen? The dock sets it; a hidden
+    // dock takes new and closed apps without animations (no frames drawn
+    // for what nobody sees).
+    isOnScreen() {
+        return this.onScreen?.() ?? true;
+    }
+
     _redisplay() {
         if (!this.mapped)
             return;
@@ -924,8 +931,8 @@ export const DockDash = GObject.registerClass({
             const item = removedActors[i];
 
             // Don't animate item removal when the overview is transitioning
-            // or hidden
-            if (!Main.overview.animationInProgress)
+            // or hidden; nor (XeeonOS) while the dock is out of the screen.
+            if (!Main.overview.animationInProgress && this.isOnScreen())
                 item.animateOutAndDestroy();
             else
                 item.destroy();
@@ -966,7 +973,7 @@ export const DockDash = GObject.registerClass({
         // Skip animations on first run when adding the initial set
         // of items, to avoid all items zooming in at once
         const animate = this._shownInitially &&
-            !Main.layoutManager._startingUp;
+            !Main.layoutManager._startingUp && this.isOnScreen();
 
         if (!this._shownInitially)
             this._shownInitially = true;
