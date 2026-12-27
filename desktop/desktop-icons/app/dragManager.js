@@ -161,7 +161,9 @@ class DragManager {
     //  to form the similar stack of items
 
     _createStackedDragIcon(draggedItem) {
-        const  selectionArray = this._desktopManager.getCurrentSelection();
+        // Nothing selected any more (the desktop was read again while the
+        // drag started): the dragged icon alone.
+        const selectionArray = this._desktopManager.getCurrentSelection() ?? [draggedItem];
         selectionArray.sort(
             // eslint-disable-next-line no-nested-ternary
             (a, b) => a.uri === draggedItem.uri

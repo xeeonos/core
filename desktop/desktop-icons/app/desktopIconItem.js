@@ -373,8 +373,11 @@ class DesktopIconItem {
     }
 
     getCoordinates() {
-        this._x2 = this._x1 + this.container.get_allocated_width() - 1;
-        this._y2 = this._y1 + this.container.get_allocated_height() - 1;
+        // (An icon already removed keeps its last box.)
+        if (this.container) {
+            this._x2 = this._x1 + this.container.get_allocated_width() - 1;
+            this._y2 = this._y1 + this.container.get_allocated_height() - 1;
+        }
 
         return [this._x1, this._y1, this._x2, this._y2, this._grid];
     }
@@ -1101,7 +1104,7 @@ class DesktopIconItem {
     }
 
     set opacity(number) {
-        this.container.set_opacity(number);
+        this.container?.set_opacity(number);
     }
 
     get dropCapable() {
