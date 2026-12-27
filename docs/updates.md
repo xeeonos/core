@@ -367,7 +367,7 @@ snapshot, never single packages.
 
 The Security check after a testing build (`workflow_run`) runs from the
 default branch (`stable`), so the workflows change on both branches. A push to stable that changes only
-`.github/` or `docs/` publishes nothing (`stable.yml`).
+`.github/`, `docs/` or `tools/ci/` publishes nothing (`stable.yml`).
 
 ## Signing key
 
