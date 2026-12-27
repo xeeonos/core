@@ -183,6 +183,38 @@ static void loop_close(const char *dev) {
     }
 }
 
+// Where the medium is, for xctl (install/medium.rs reads /live/medium-info,
+// in the format of its cache): "device <dev>", or "iso <partition> <disk>
+// <file in the partition>". A loop device now carries the label XEEONOS
+// for an ISO file: without this, the stick holding it would be offered as
+// a disk to install on.
+static void tell_xctl(const char *line) {
+    FILE *f = fopen("/live/medium-info", "w");
+    if (f) {
+        fprintf(f, "%s\n", line);
+        fclose(f);
+    }
+}
+
+// The disk a partition is on ("/dev/sda" for "sda1"), or the device itself.
+static void parent_disk(const char *name, char *disk, size_t size) {
+    char link[512], real[4096];
+    snprintf(link, sizeof link, "/sys/class/block/%s/partition", name);
+    snprintf(disk, size, "/dev/%s", name);
+    if (access(link, F_OK) != 0)
+        return;
+    snprintf(link, sizeof link, "/sys/class/block/%s", name);
+    if (!realpath(link, real))
+        return;
+    char *slash = strrchr(real, '/');
+    if (!slash)
+        return;
+    *slash = 0;
+    slash = strrchr(real, '/');
+    if (slash)
+        snprintf(disk, size, "/dev/%s", slash + 1);
+}
+
 // Mount `dev` read-only on `dir` with the first file system type that works.
 static int mount_ro(const char *dev, const char *dir, const char *const *types) {
     for (; *types; types++)
@@ -227,6 +259,11 @@ static int find_iso(const char *dir, int depth, const char *dev) {
                     loop_close(loopdev);
                 } else if (medium_matches()) {
                     say("medium: %s on %s", path + strlen(HOST), dev);
+                    char disk[300], line[8192];
+                    parent_disk(dev + strlen("/dev/"), disk, sizeof disk);
+                    snprintf(line, sizeof line, "iso %s %s %s", dev, disk,
+                             path + strlen(HOST "/"));
+                    tell_xctl(line);
                     ok = 1;
                 } else {
                     say("%s is another version of XeeonOS", path + strlen(HOST));
@@ -264,6 +301,9 @@ static int look(int ventoy) {
             if (iso_label_is(dev, LABEL) && mount_ro(dev, MEDIUM, ISO_TYPES) == 0) {
                 if (medium_matches()) {
                     say("medium: %s", dev);
+                    char line[400];
+                    snprintf(line, sizeof line, "device %s", dev);
+                    tell_xctl(line);
                     ok = 1;
                 } else {
                     umount(MEDIUM);

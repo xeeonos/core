@@ -25,6 +25,8 @@ use crate::util::{Result, err, output, run};
 
 /// Where the medium is, once found (for the other runs of xctl in this boot).
 const CACHE: &str = "/run/xeeonos-medium";
+/// Where the live ISO's /live/init says it found the medium.
+const LIVE_INFO: &str = "/live/medium-info";
 /// Where the medium's file system is mounted while it is read.
 const MOUNT_DIR: &str = "/run/xctl-medium";
 /// Where the stick holding an ISO file is mounted meanwhile.
@@ -87,11 +89,21 @@ impl Medium {
 /// In Recovery a medium is rarely there: it is not waited for, and a
 /// missing one is not remembered (a stick can be plugged in later).
 pub fn find() -> Option<Medium> {
-    if let Some(cached) = fs::read_to_string(CACHE)
-        .ok()
-        .and_then(|s| Medium::from_line(&s))
-    {
-        return cached;
+    // The live ISO's first program found it already, to read the live
+    // system from it (mkosi.profiles/live/init/live-init.c). With an ISO
+    // file, a loop device carries the label: looking by label would take
+    // that and not see the stick holding the file.
+    for path in [CACHE, LIVE_INFO] {
+        if let Some(found) = fs::read_to_string(path)
+            .ok()
+            .and_then(|s| Medium::from_line(&s))
+        {
+            if path == LIVE_INFO {
+                let line = found.as_ref().map_or("none".to_string(), Medium::to_line);
+                let _ = fs::write(CACHE, line + "\n");
+            }
+            return found;
+        }
     }
     let recovery = boot::in_recovery();
     let found = look(!recovery);
