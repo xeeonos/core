@@ -13,14 +13,15 @@ The channel is the branch name (see [docs/updates.md](docs/updates.md)):
 
 | Branch | Channel | Version example |
 | --- | --- | --- |
-| `testing` (default branch) | What comes next: new features, new Arch snapshots; every merge published | `26.12-1T7` |
-| `stable` | Fixed versions: a pull request ("Create new stable", or a backport); every merge is published | `26.12.1`, `26.12.2` |
+| `testing` (default branch) | What comes next: new features, new Arch snapshots; every merge published | `27.1-2T7` |
+| `stable` | Fixed versions: a pull request ("Create new stable", or a backport); every merge is published | `27`, `27.0.1`, `27.1` |
 
 Changes enter a branch only through a pull request with green CI; work branches
 are deleted after merge. CI builds everything once, then runs one test job per
 feature in parallel ([tools/ci/](tools/ci/README.md)). `tools/version.sh`
-makes the version: the month (YY.MM), the channel and the CI run number, or
-the stable number YY.MM.S.
+makes the version: the stable number (major 27, minor 27.1, patch 27.0.1:
+`tools/next-stable.sh`, [docs/updates.md](docs/updates.md)) and the build
+code (`2T7`).
 
 ## Modules
 

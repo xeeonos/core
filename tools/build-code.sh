@@ -11,8 +11,12 @@
 # frozen testing commit with the ref refs/xeeonos/cycles/<n>
 # (`--close-cycle <n> <commit>`). A stable that is skipped (its pull
 # request red, closed or never merged) marks nothing: testing stays in its
-# cycle, and the count it took is only a gap. A backport (a stable whose
-# testing commits are all in the previous stable already) never marks one.
+# cycle, and the count it took is only a gap. A patch (27.0.1, 27.1.1:
+# tools/next-stable.sh) never marks one, and stays in the cycle of the
+# version it fixes, also when it is made from a testing commit (a security
+# fix); so does a backport (a stable whose testing commits are all in the
+# previous stable already). Only a major or a minor (27.0, 27.1) ends a
+# cycle. Cycles never start again from 1, not even with a new year.
 # Testing builds belong to the cycle after the last one marked. A stable
 # build: a backport stays in the cycle of the previous stable (0 for the
 # stables before the codes); a stable with new testing commits is the end
@@ -106,13 +110,28 @@ stable_cycle() {
             return
         fi
     done < <(refs cycles | sort -n)
-    # The previous stable version (not this one, on a re-run).
-    local this=${XEEONOS_VERSION:-none}
+    # The previous stable version (not this one, on a re-run): the highest
+    # build code (27.0-1S25, 27.0.1-1S26, 27.1-2S9), else the newest of
+    # the names before the codes (26.12.7).
+    local this=${XEEONOS_VERSION:-none} tags
     this=${this//./\\.}
-    prev=$(gh api "repos/$repo/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' |
-        grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+S[0-9]+)?$' |
-        grep -vE "^v$this(-|\$)" |
-        sort -t. -k1,1V -k2,2n -k3,3n | tail -n 1 || true)
+    tags=$(gh api "repos/$repo/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' |
+        grep -vE "^v$this(-|\$)" || true)
+    prev=$(grep -E '^v[0-9]+\.[0-9]+(\.[0-9]+)?-[0-9]+S[0-9]+$' <<< "$tags" |
+        sed -E 's/^(.*-([0-9]+)S([0-9]+))$/\2 \3 \1/' |
+        sort -k1,1n -k2,2n | tail -n 1 | cut -d' ' -f3 || true)
+    [[ -n $prev ]] || prev=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -n 1 || true)
+    # A patch (27.0.1, tools/next-stable.sh --kind), also one made from a
+    # testing commit (a security fix): in the cycle of the version it
+    # fixes, never the end of a cycle.
+    if [[ $(tools/next-stable.sh --kind) == patch ]]; then
+        if [[ $prev =~ -([0-9]+)S[0-9]+$ ]]; then
+            echo "${BASH_REMATCH[1]} -"
+        else
+            echo "0 -"
+        fi
+        return
+    fi
     if [[ -n $prev ]]; then
         status=$(gh api "repos/$repo/compare/$base...$prev" --jq .status)
         if [[ $status == ahead || $status == identical ]]; then

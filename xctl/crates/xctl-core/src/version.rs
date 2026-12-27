@@ -1,8 +1,10 @@
 //! XeeonOS versions and channels.
 //!
-//! A version is named like `27.1-2T3` (testing), `27.1.1-1S25` (stable)
-//! or `27.1-2D7` (not published). The name is the month (YY.MM; YY.MM.S for a stable release),
-//! `-` and the build code (`BuildCode`). It names the files, the partitions,
+//! A version is named like `27.1-2T3` (testing), `27.0-1S25`, `27.1-2S9`,
+//! `27.1.1-2S12` (stable) or `27.1-2D7` (not published). The name is the
+//! number of a stable version (YY.M, YY.M.P: tools/next-stable.sh; a testing
+//! build has the one testing prepares), `-` and the build code
+//! (`BuildCode`). A major is YY.0 and people read it as `27`. It names the files, the partitions,
 //! the tags on the registry and on GitHub. Names without a code (the builds
 //! made before December 2026, like `26.12.7`) have no channel and are older
 //! than any build with one (`compare_builds`).
@@ -61,7 +63,9 @@ pub fn code_of(version: &str) -> Option<&str> {
 /// The name people read (Settings, notifications, xctl): the technical name
 /// (`27.1-2T3`) becomes `27.1 (testing build)`, a stable (`27.1.1-1S25`)
 /// `27.1.1`, a development build (`27.1-2D7`, `26.12.8-0D1`) `27.1
-/// (development build)`. A name without a code keeps its name. The build
+/// (development build)`. A major, YY.0, reads YY: `27.0-1S25` is `27`,
+/// `27.0-1T4` `27 (testing build)`; its fixes keep the 0 (`27.0.1`). A name
+/// without a code keeps its name. The build
 /// number goes on its own line or after a comma (`labeled`).
 ///
 /// The same rule is in tools/display-name.sh (os-release PRETTY_NAME, the
@@ -70,6 +74,10 @@ pub fn code_of(version: &str) -> Option<&str> {
 /// together.
 pub fn display(version: &str) -> String {
     let (base, _) = version.split_once('-').unwrap_or((version, ""));
+    let base = base
+        .strip_suffix(".0")
+        .filter(|b| !b.contains('.'))
+        .unwrap_or(base);
     match (channel_of(version).as_deref(), code_of(version)) {
         (Some("testing"), _) => format!("{base} (testing build)"),
         (Some("stable"), _) => base.to_string(),
@@ -191,7 +199,7 @@ pub const CHANNELS: [&str; 2] = ["stable", "testing"];
 /// | version                  | channel        |
 /// |--------------------------|----------------|
 /// | `27.1-2T3`               | `testing`      |
-/// | `27.1.1-1S25`            | `stable`       |
+/// | `27.0-1S25`, `27.1.1-2S9` | `stable`      |
 /// | `27.1-2D7`               | none           |
 /// | `26.12.7` (no code)      | none           |
 ///
@@ -207,7 +215,7 @@ pub fn channel_of(version: &str) -> Option<String> {
     let letter = code.trim_start_matches(|c: char| c.is_ascii_digit());
     match (letter.chars().next(), parts.len()) {
         (Some('T'), 2) => Some("testing".to_string()),
-        (Some('S'), 3) => Some("stable".to_string()),
+        (Some('S'), 2 | 3) => Some("stable".to_string()),
         _ => None,
     }
 }
@@ -301,7 +309,8 @@ mod tests {
         assert_eq!(channel_of("27.1.1-1S25").as_deref(), Some("stable"));
         assert_eq!(channel_of("27.1-2D7"), None);
         assert_eq!(channel_of("27.1.1-2T3"), None);
-        assert_eq!(channel_of("27.1-1S25"), None);
+        assert_eq!(channel_of("27.1-1S25").as_deref(), Some("stable"));
+        assert_eq!(channel_of("27-1S25"), None);
     }
 
     #[test]
@@ -392,6 +401,29 @@ mod tests {
         use Ordering::{Greater, Less};
         assert_eq!(display("27.1-2T3"), "27.1 (testing build)");
         assert_eq!(display("27.1.1-1S25"), "27.1.1");
+        assert_eq!(display("27.0-1S25"), "27");
+        assert_eq!(display("27.1-2S9"), "27.1");
+        assert_eq!(display("27.0.1-1S27"), "27.0.1");
+        assert_eq!(display("27.0-1T4"), "27 (testing build)");
+        assert_eq!(display("26.12.8-0S1"), "26.12.8");
+        assert_eq!(labeled("27.0-1S25", None), "27, build number 1S25");
+        assert_eq!(channel_of("27.0-1S25").as_deref(), Some("stable"));
+        assert_eq!(channel_of("27.1.1-2S12").as_deref(), Some("stable"));
+        assert_eq!(channel_of("27.1-2T3").as_deref(), Some("testing"));
+        assert_eq!(channel_of("27.1.1-2T3"), None);
+        // A major, its fix, the next minor: by build code.
+        assert_eq!(
+            compare_builds("27.0.1-1S27", None, "27.0-1S25", None),
+            Ordering::Greater
+        );
+        assert_eq!(
+            compare_builds("27.1-2S3", None, "27.0.1-1S27", None),
+            Ordering::Greater
+        );
+        assert_eq!(
+            compare_builds("27.0-1S25", None, "26.12.8-0S1", None),
+            Ordering::Greater
+        );
         assert_eq!(display("27.1-2D7"), "27.1 (development build)");
         assert_eq!(display("26.12.8-0D1"), "26.12.8 (development build)");
         assert_eq!(display("26.12.7"), "26.12.7");
@@ -420,7 +452,7 @@ mod tests {
         assert_eq!(compare("2.0.0", "10.0.0"), Less);
         assert_eq!(compare("26.12.10", "26.12.9"), Greater);
         assert_eq!(compare("27.1.1", "26.12.3"), Greater);
-        // Between two builds of one cycle with the same month, the count.
+        // Between two builds of one cycle with the same number, the count.
         assert_eq!(compare("27.1-2T12", "27.1-2T9"), Greater);
         assert_eq!(compare("26.12.8", "26.12.8-0D1"), Greater);
     }

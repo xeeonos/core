@@ -854,7 +854,7 @@ pub fn tour(steps: Vec<Box<dyn Fn()>>) {
 
 /// `version_name` with the build number for a testing or development build
 /// (`27.1-2T3` -> "27.1 (testing build), build number 2T3"), the same rule
-/// as xctl's version::labeled: two builds of one month would otherwise read
+/// as xctl's version::labeled: two builds of one version would otherwise read
 /// the same. A stable version or a name without a code: `version_name`.
 pub fn version_label(version: &str) -> String {
     use xeeonos_apps_common::Readable;
