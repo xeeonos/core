@@ -13,8 +13,9 @@ name: Publish stable
 # published: "Re-run failed jobs" tries again with the same number. The
 # optional extensions are then built and published by xeeonos/extensions.
 #
-# A push that changes only the workflows or the documentation is not a new
-# version: nothing in the images changes, so nothing is published.
+# A push that changes only the workflows, the documentation or the CI tests
+# is not a new version: nothing in the images changes, so nothing is
+# published.
 
 on:
   push:
@@ -22,6 +23,7 @@ on:
     paths-ignore:
       - '.github/**'
       - 'docs/**'
+      - 'tools/ci/**'
 
 permissions:
   contents: read
