@@ -146,9 +146,7 @@ jobs:
         if: env.STOP != '1' && env.PROBLEM == '1'
         env:
           GH_TOKEN: ${{ github.token }}
-          ISSUES_TRACE: '1'
         run: |
-          set -x
           state=$RUNNER_TEMP/state.json
           body=$RUNNER_TEMP/issue.md
           held=$(( ! ACCEPT ))
