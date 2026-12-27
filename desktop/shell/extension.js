@@ -2112,9 +2112,19 @@ class WindowGlass extends Clutter.Actor {
         actor.insert_child_below(this, null);
         this._actor = actor;
         this._blended = false;
-        // A surface GNOME adds later (a new buffer kind, a subsurface)
-        // blends too.
-        actor.connectObject('child-added', () => this._blend(this._blended, true), this);
+        // A surface GNOME gives the window later blends too: GNOME sets
+        // its opacity (to the window's, 255) right after adding it, so
+        // again just before the next frame.
+        actor.connectObject('child-added', () => {
+            if (this._laterId)
+                return;
+            this._laterId = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+                this._laterId = 0;
+                if (!this.gone)
+                    this._blend(this._blended, true);
+                return GLib.SOURCE_REMOVE;
+            });
+        }, this);
         this._shape = this._wallKey = '';
         win.connectObject(
             'position-changed', () => this._sync(),
@@ -2134,6 +2144,9 @@ class WindowGlass extends Clutter.Actor {
             this.gone = true;
             win.disconnectObject(this);
             actor.disconnectObject(this);
+            if (this._laterId)
+                global.compositor.get_laters().remove(this._laterId);
+            this._laterId = 0;
         });
         this._sync();
     }
@@ -2174,7 +2187,8 @@ class WindowGlass extends Clutter.Actor {
         // No sidebar shown (Image Viewer with its properties hidden): the
         // window is opaque, nothing to draw.
         this.visible = sw > 0;
-        this._blend(sw > 0);
+        // Only at a fractional scale, and not full screen (see _blend).
+        this._blend(sw > 0 && scale % 1 !== 0 && !win.fullscreen);
         if (sw <= 0) {
             this._kindLog('nothing');
             return;
@@ -2227,6 +2241,11 @@ class WindowGlass extends Clutter.Actor {
     // a step one pixel wider than the title bar (27.0-1T, Ivan's ThinkPad
     // at 1080p 125%, Resources). Below one level of colour, nothing shows
     // through; the window is blended as every clear window already is.
+    // What it costs (Mutter 51): no picture off screen (the opacity goes
+    // straight into the drawing), but GNOME no longer skips what lies
+    // behind the window's opaque part, and a full-screen window could not
+    // go straight to the screen. Hence only at a fractional scale (at
+    // 100% and 200% edges fall on whole pixels) and never full screen.
     _blend(on, again = false) {
         if (on === this._blended && !again)
             return;
