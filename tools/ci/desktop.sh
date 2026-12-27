@@ -663,6 +663,21 @@ for app in gnome-software simple-scan gnome-control-center; do
         sed "s,^,DIAG-$app: ," /tmp/$app.log | tail -20
     fi
 done
+# The app grid of the system (/usr, included extensions merged): only the
+# apps meant for people. Technical tools lose their icon
+# (tools/hide-apps.sh); an entry not in this list fails the test.
+runuser -u test -- env $(echo "$session_env" | grep -E \
+    '^(DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_DATA_DIRS)=') XDG_CURRENT_DESKTOP=GNOME \
+    gjs -c 'const {Gio} = imports.gi;
+for (const a of Gio.AppInfo.get_all())
+    if (a.should_show() && a.get_filename().startsWith("/usr/share/applications/"))
+        print(a.get_id());' 2>&1 | sort > /tmp/appgrid.txt
+sed s,^,APPGRID-, /tmp/appgrid.txt
+expected="org.gnome.DiskUtility.desktop org.gnome.Nautilus.desktop
+org.gnome.Ptyxis.desktop org.gnome.Settings.desktop org.gnome.Shell.Extensions.desktop
+org.gnome.SimpleScan.desktop org.gnome.Software.desktop"
+unexpected=$(grep -vxF -f <(tr ' ' '\n' <<< "$expected") /tmp/appgrid.txt | tr '\n' ' ')
+echo "APPGRID-checked $(wc -l < /tmp/appgrid.txt) unexpected:${unexpected:-none}"
 # The system's fonts are cached in /usr (made in the build): the session
 # and its apps found no font folder to scan again, so nothing of the
 # system's fonts landed in the user's or the system's writable cache.
@@ -944,6 +959,7 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "LOOK-XeeonOS Shell: window glass blends org.gnome.Settings" \
     --expect "LOOK-XeeonOS Shell: window glass under the sidebar of org.gnome.DiskUtility" \
     --expect "APP-gnome-software-starts" \
+    --expect "APPGRID-checked [1-9][0-9]* unexpected:none" \
     --expect "FONTCACHE-usr-[1-9]" \
     --expect "FONTCACHE-rebuilt-0" \
     --expect "APP-simple-scan-starts" \
