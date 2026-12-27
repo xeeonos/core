@@ -18,7 +18,6 @@
 # the run (GITHUB_TRIGGERING_ACTOR, unless it is a bot). An organization
 # cannot be assigned: GitHub refused the whole issue (HTTP 422).
 set -euo pipefail
-[[ -n ${ISSUES_TRACE:-} ]] && set -x
 repo=${GITHUB_REPOSITORY:?}
 owner=${GITHUB_REPOSITORY_OWNER:-${repo%%/*}}
 
