@@ -448,6 +448,9 @@ pub fn layout(disk: &Disk, plan: &Plan, esp_free: &dyn Fn(&str) -> Option<u64>) 
                 c.filesystem
             ));
         }
+        if let Some(why) = label_problem(&c.filesystem, &c.label) {
+            errors.push(why);
+        }
         if c.start % MIB != 0 || c.size % MIB != 0 || c.size < 16 * MIB {
             errors
                 .push("new partitions start and end on whole MiB, and are at least 16 MiB".into());
@@ -589,6 +592,29 @@ fn inside_free(free: &[Free], start: u64, size: u64) -> bool {
         .any(|f| start >= f.start && start + size <= f.start + f.size)
 }
 
+/// Why the name (label) of a new partition cannot be written by the tool
+/// that makes its file system, which would stop the install halfway:
+/// exFAT takes 11 characters (UTF-16), ext4 16 bytes, NTFS 128 characters.
+/// FAT32 names are made to fit (fat_label in apply.rs).
+pub fn label_problem(filesystem: &str, label: &str) -> Option<String> {
+    let (len, max, unit) = match filesystem {
+        "exfat" => (label.encode_utf16().count(), 11, "characters"),
+        "ext4" => (label.len(), 16, "bytes"),
+        "ntfs" => (label.encode_utf16().count(), 128, "characters"),
+        _ => return None,
+    };
+    (len > max).then(|| {
+        format!(
+            "the name \"{label}\" is too long for {}: at most {max} {unit}",
+            match filesystem {
+                "exfat" => "exFAT",
+                "ntfs" => "NTFS",
+                other => other,
+            }
+        )
+    })
+}
+
 fn check_resize(p: &Part, size: u64, errors: &mut Vec<String>) {
     if !size.is_multiple_of(MIB) {
         errors.push(format!("{}: the new size must be whole MiB", p.node));
@@ -636,6 +662,18 @@ pub fn suggest(disk: &Disk) -> Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn label_lengths() {
+        assert!(label_problem("exfat", "Dati comuni").is_none());
+        assert!(label_problem("exfat", "Dati comuni!").is_some());
+        assert!(label_problem("exfat", "Città Dati!").is_none());
+        assert!(label_problem("ext4", "0123456789abcdef").is_none());
+        assert!(label_problem("ext4", "Città 456789abcd").is_some());
+        assert!(label_problem("ntfs", &"x".repeat(128)).is_none());
+        assert!(label_problem("ntfs", &"x".repeat(129)).is_some());
+        assert!(label_problem("vfat", &"x".repeat(40)).is_none());
+    }
 
     /// A 100 GiB disk: EFI 100 MiB, Windows 60 GiB, a data partition of
     /// 20 GiB, and free space at the end.
