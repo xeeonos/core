@@ -30,7 +30,14 @@ pack_iso() {
 # --expect: `27.1-2T3` reads "27.1 (testing build), build number 2T3,",
 # `27.1-2D7` "27.1 (development build), build number 2D7,".
 shown() { # <version>
-    local name
-    name=$(tools/display-name.sh "$1" | sed 's/[.()]/\\&/g')
-    echo "(${1//./\\.}|$name)(, build number [0-9A-Z]+)?,?"
+    local name base long
+    name=$(tools/display-name.sh "$1")
+    # A major reads "27" (27.0-1S25); an xctl from before that numbering
+    # (the one installed today, stable-update) writes 27.0.
+    base=${1%%-*}
+    long=$name
+    [[ $base =~ ^[0-9]+\.0$ ]] && long=$base${name#"${base%.0}"}
+    name=$(sed 's/[.()]/\\&/g' <<< "$name")
+    long=$(sed 's/[.()]/\\&/g' <<< "$long")
+    echo "(${1//./\\.}|$name|$long)(, build number [0-9A-Z]+)?,?"
 }

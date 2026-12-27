@@ -179,7 +179,7 @@ fn download_and_install(
         crate::version::labeled(&current, current_build.as_deref()),
     );
     // "(running: ...)": the build number alone when the two names read the
-    // same (two testing builds of the same month).
+    // same (two testing builds of the same version).
     let running_name = match &current_build {
         Some(code) if crate::version::display(&new) == crate::version::display(&current) => {
             code.clone()

@@ -95,19 +95,22 @@ function words() {
 }
 
 // The name people read, the same rule as xctl's version::display:
-// 27.1-2T3 -> "27.1 (testing build)", 27.1.1-1S25 -> "27.1.1", 27.1-2D7 ->
-// "27.1 (development build)"; a name without a code stays as it is.
+// 27.1-2T3 -> "27.1 (testing build)", 27.1.1-1S25 -> "27.1.1", 27.1-2S9 ->
+// "27.1", 27.1-2D7 -> "27.1 (development build)"; a major, YY.0, reads YY
+// (27.0-1S25 -> "27", its fixes keep the 0: 27.0.1); a name without a code
+// stays as it is.
 function displayVersion(version) {
     const m = /^(\d+\.\d+)(\.\d+)?-\d+([A-Z])\d+$/.exec(version ?? '');
     if (!m)
         return version;
-    const [, month, fix, letter] = m;
+    const [, number, fix, letter] = m;
+    const base = !fix && number.endsWith('.0') ? number.slice(0, -2) : number;
     if (!fix && letter === 'T')
-        return `${month} (testing build)`;
-    if (fix && letter === 'S')
-        return `${month}${fix}`;
+        return `${base} (testing build)`;
+    if (letter === 'S')
+        return `${base}${fix ?? ''}`;
     if (letter === 'D')
-        return `${month}${fix ?? ''} (development build)`;
+        return `${base}${fix ?? ''} (development build)`;
     return version;
 }
 

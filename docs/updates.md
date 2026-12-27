@@ -27,7 +27,7 @@ whole image, as before, without the chunks.
 Every push to `testing`, and every stable release, publishes its update to the GitHub container
 registry as an OCI artifact, readable without login:
 
-    ghcr.io/xeeonos/core:<version>   e.g. 27.1-2T3, 27.1.1-1S25
+    ghcr.io/xeeonos/core:<version>   e.g. 27.1-2T3, 27.0-1S25, 27.0.1-1S26
     ghcr.io/xeeonos/core:<channel>   testing, stable
 
 Pull requests never publish.
@@ -65,14 +65,20 @@ status` and Settings > About) and by `tools/mkupdate.sh` into the signed
 manifest, so it is known before anything is downloaded. **An update is
 installed only if its build is newer than the running one, whatever the
 channel:** a higher cycle, or the same cycle and a higher count. The letter
-only tells the channel; the version names (27.1.1-1S25, 27.1-2T3) are not
+only tells the channel; the version names (27.0-1S25, 27.1-2T3) are not
 compared. Names without a code (26.12.7 and older) have no channel and
 are older than any build with one.
 
-- **Cycles.** A cycle ends when a stable made from a testing commit
-  ("Create new stable") is really **published**: the publication marks the
-  frozen testing commit (`refs/xeeonos/cycles/<n>`). That stable and its
-  later fixes stay in cycle n; the next testing build starts n+1. The
+- **Cycles.** A cycle ends when a **major or minor** stable (27, 27.1, see
+  "Version numbers") made from a testing commit ("Create new stable") is
+  really **published**: the publication marks the frozen testing commit
+  (`refs/xeeonos/cycles/<n>`). That stable and its later fixes (patches:
+  27.0.1, 27.0.2) stay in cycle n; the next testing build starts n+1. A
+  patch never ends a cycle, also when it is made from a testing commit (a
+  security fix): it continues the count of the cycle of the version it
+  fixes, so it is always older than the testing builds. Cycles never start
+  again from 1, not even with the next year's major (28): a newer build
+  would look older. The
   stable's code is reserved at the freeze; while its pull request is open,
   testing goes on in cycle n with higher counts, so a testing build never
   moves to a stable older than itself. A stable that is skipped (its pull request red, closed or never
@@ -80,7 +86,7 @@ are older than any build with one.
   stable took is only a gap. A backport stable (nothing new from testing,
   like 26.12.8) never ends a cycle: it stays in the cycle of the stable
   before it (0 for the stables before the codes). Merges, Arch snapshots and
-  the month do not change it. `tools/test-build-code.sh` checks these cases.
+  the calendar do not change it. `tools/test-build-code.sh` checks these cases.
 - **Counts.** One per cycle, shared by testing and stable, starting at 1. A
   published build reserves its count when its build starts (job "Reserve the
   build code": it creates `refs/xeeonos/builds/<cycle>/<count>`, and creating
@@ -90,9 +96,10 @@ are older than any build with one.
 
 **Names people read.** Settings, notifications, `xctl` and os-release's
 `PRETTY_NAME` show `XeeonOS 27.1 (testing build)` for a testing build and
-`XeeonOS 27.1.1` for a stable one; the code is shown apart as the **build
-number** ("Numero build" in Italian). Where two testing builds of the same
-month meet, the build number tells them apart ("Build number 2T4 · installed
+`XeeonOS 27.1`, `XeeonOS 27.0.1` for stable ones; a major (technical name
+`27.0`) reads `XeeonOS 27`, and a testing build of it `XeeonOS 27 (testing
+build)`. The code is shown apart as the **build number** ("Numero build" in
+Italian). Where two testing builds of the same version meet, the build number tells them apart ("Build number 2T4 · installed
 now 2T3"), and notifications say "A new testing build is available". The
 rule is in `version::display` (xctl), `tools/display-name.sh` (PRETTY_NAME,
 release titles), `xe_version_display` (Settings), `displayVersion` (XeeonOS
@@ -103,11 +110,12 @@ on the first line and its build code on the second.
 | Build | Code |
 |---|---|
 | last testing of cycle 1 | 1T24 |
-| stable 27.1.1, frozen from it (pull request open) | 1S25 |
+| stable 27 (major), frozen from it (pull request open) | 1S25 |
 | testing while that pull request is open | 1T26 |
-| stable 27.1.1 published: first testing after it | 2T1 |
+| stable 27 published: first testing after it (prepares 27.1) | 2T1 |
 | (stable skipped instead: next testing) | (1T27) |
-| stable 27.1.2, only a fix | 1S28 |
+| stable 27.0.1, a patch | 1S28 |
+| stable 27.1 (minor) published: first testing after it (prepares 27.2) | 3T1 |
 
 So after `sudo xctl channel set <channel>`, in both directions, XeeonOS moves
 to the other channel as soon as it has a build newer than the running one,
@@ -118,7 +126,7 @@ the next stable of cycle 2 is.
 Builds made before the codes (26.12.7 and earlier) have none and count as
 older than any build with one; between two builds without one, the versions
 are compared, as before. The first stable with a code is the backport
-26.12.8 (`26.12.8-0S1`, cycle 0); 27.1.1 ends cycle 1.
+26.12.8 (`26.12.8-0S1`, cycle 0); 27 (`27.0-1S<n>`) ends cycle 1.
 
 systemd-boot (and systemd-sysupdate) sort versions by name, so a new build
 whose name sorts lower than the running one would not start by itself:
@@ -180,13 +188,41 @@ page of Settings installs them with a progress bar
 ## Channels and versions
 
 The channel is the branch, with the same name everywhere (branch, `xctl
-channel`, registry tag). Versions follow the month (YY.MM: 26.11, then 27.1
-in January):
+channel`, registry tag).
 
 | Branch / channel | What | Versions |
 |---|---|---|
-| `testing` | What comes next: new features, new Arch snapshots; every merge is published | `27.1-2T3` |
-| `stable` | Fixed versions; changes only through a pull request | `26.12.8-0S1`, `27.1.1-1S25` (before the build codes: `26.12.7`) |
+| `testing` | What comes next: new features, new Arch snapshots; every merge is published | `27.1-2T3` (it prepares 27.1) |
+| `stable` | Fixed versions; changes only through a pull request | `27.0-1S25` (read "27"), `27.0.1-1S26`, `27.1-2S9` (before: `26.12.8-0S1`, `26.12.7`) |
+
+### Version numbers
+
+Stable versions are numbered **YY.M.P** (`tools/next-stable.sh`), not by
+the month:
+
+| Kind | Number | When |
+|---|---|---|
+| **major** | `27` (technical name `27.0`), `28` | the first stable of a year's line, when the owner decides: one per year, the year of its publication |
+| **minor** | `27.1`, `27.2` | new features from testing, in any month, also in the next year, until the next major |
+| **patch** | `27.0.1`, `27.1.1` | security and urgent fixes: one more on the version they fix |
+
+So if no major comes out in January 2028, stable stays on the 27 line
+(27.3, 27.3.1, ...) until the owner starts 28. The first of this numbering
+is 27 (January 2027); 26.12.8 and older counted the month and have no
+minor after them (only a major, or a patch 26.12.9).
+
+The kind is chosen when the stable starts: **Create new stable** asks for
+it (default minor) and names its branch `new-stable-<run>-<kind>`; any
+other pull request to stable (a fix by hand, `arch-snapshot-stable` from
+the security check) is a patch. At the merge, **Publish stable** reads the
+kind from the branch of the pull request merged. Security stables are
+always patches.
+
+**Testing builds** carry the number of the version testing prepares, the
+next minor: `27.0-1T<n>` ("27 (testing build)") until 27 is out, then
+`27.1-2T<n>`; when the owner starts the next major instead, that number
+is simply skipped (testing 27.3 becomes stable 28). The names are only
+for people: updates follow the build code.
 
 **Everything enters stable through a pull request, and every merge is
 published.** There are two ways in:
@@ -195,8 +231,9 @@ published.** There are two ways in:
   usually on Tuesday **Update Arch snapshot** opens a pull request that
   moves `testing` to a new Arch snapshot; usually every other Monday
   **Create new stable** (`.github/workflows/release.yml`, Run workflow on
-  `testing`) freezes a commit of testing in a branch `new-stable-<run>` and
-  opens a pull request from it to `stable`. Neither merges by itself: each
+  `testing`, choosing major, minor or patch) freezes a commit of testing in
+  a branch `new-stable-<run>-<kind>` and opens a pull request from it to
+  `stable`. Neither merges by itself: each
   is merged by hand once its own Build is green, and the one to stable only
   after the owner's OK.
 - **Everything else, by hand**: a pull request to `stable` made for the
@@ -205,13 +242,15 @@ published.** There are two ways in:
   moves the whole Arch snapshot (never single packages).
 
 A pull request to stable is built as the version it would become
-(`26.12.9-1D4`: the next number from `tools/next-stable.sh` and a development code) and runs **every** test (none is skipped as
+(`27.1-2D4`: the next number from `tools/next-stable.sh` for its kind and a development code) and runs **every** test (none is skipped as
 "not touched"), plus one more:
 
 - **Test stable-update** (`tools/ci/stable-update.sh`): a disk made from the
   stable version published today, with some data and an optional extension
   turned on, updates itself to the pull request's build with its own xctl;
-  the new version must start with the data and the extension.
+  the new version must start with the data and the extension. It also runs
+  on pull requests to testing that touch the update or the version names
+  (`tools/ci/affects.txt`).
 
 The optional extensions are not built here: only
 [xeeonos/extensions](https://github.com/xeeonos/extensions)
@@ -220,14 +259,14 @@ builds, tries and publishes them, for every published version.
 When it is green and merged, `.github/workflows/stable.yml` publishes it by
 itself:
 
-1. works out the number YY.MM.S: the month of today, S one more than the
-   last version of this month (tags `v26.12.*`); S grows at every
-   publication (a new snapshot, something important, a backport);
+1. works out the number by the kind of the pull request merged (see
+   "Version numbers"; the tags `v<version>-<c>S<n>` say which versions
+   exist): `27.0`, `27.1` or `27.0.1`;
 2. builds that commit and runs everything again, the test above
    included (`build.yml`);
-3. only if all are green: publishes the signed update as `26.12.2` and on
-   the channel `stable`, and the GitHub release `v26.12.2` with the ISO
-   (which tags the commit `v26.12.2`). If anything is red, nothing is
+3. only if all are green: publishes the signed update as `27.1-2S9` and on
+   the channel `stable`, and the GitHub release `v27.1-2S9` ("XeeonOS
+   27.1") with the ISO (which tags the commit `v27.1-2S9`). If anything is red, nothing is
    published ("Re-run failed jobs" tries again). The optional extensions
    are then published by xeeonos/extensions, which builds them for every
    published version; `xctl update` waits for the ones turned on.
@@ -249,7 +288,7 @@ with `SHA256SUMS` signed by the update signing key (`SHA256SUMS.gpg`):
 | Channel | Release | Kept |
 |---|---|---|
 | `testing` | pre-release `v27.1-2T3`, never "Latest" | only the newest (older testing pre-releases and their tags are deleted) |
-| `stable` | release `v26.12.2`, marked "Latest" | all |
+| `stable` | release `v27.0-1S25` ("XeeonOS 27"), marked "Latest" | all |
 
 **Every release has a changelog**, against the previous version of the
 same channel (testing against the previous testing build, stable against

@@ -52,7 +52,7 @@ Commands:
                          be started (or installed) again.
   channel                Show the update channel.
   channel list           List the channels (needs the network): stable
-                         (fixed versions YY.MM.S), testing (what comes
+                         (fixed versions: 27, 27.1, 27.0.1), testing (what comes
                          next).
   channel set <name>     Switch to the channel <name> (only one that exists).
   channel reset          Go back to the channel this version was built for.

@@ -212,7 +212,9 @@ code_of (const char *version)
 
 /* The name people read, the same rule as xctl's version::display:
  * "27.1-2T3" -> "27.1 (testing build)", "27.1.1-1S25" -> "27.1.1",
- * "27.1-2D7" -> "27.1 (development build)", anything else (a name without
+ * "27.1-2S9" -> "27.1", "27.1-2D7" -> "27.1 (development build)"; a major,
+ * YY.0, reads YY ("27.0-1S25" -> "27", "27.0-1T4" -> "27 (testing
+ * build)"; its fixes keep the 0: "27.0.1"); anything else (a name without
  * a build code, 26.12.7) unchanged. */
 char *
 xe_version_display (const char *version)
@@ -234,10 +236,12 @@ xe_version_display (const char *version)
     }
     if (code == NULL)
         return g_strdup (version);
+    if (dots == 1 && g_str_has_suffix (base, ".0"))
+        base[strlen (base) - 2] = '\0';
     if (strchr (code, 'T') != NULL && dots == 1)
         /* Translators: "27.1 (testing build)". */
         return g_strdup_printf (XE_("%s (testing build)"), base);
-    if (dots == 2 && strchr (code, 'S') != NULL)
+    if ((dots == 1 || dots == 2) && strchr (code, 'S') != NULL)
         return g_strdup (base);
     if (strchr (code, 'D') != NULL)
         /* Translators: "27.1 (development build)". */
@@ -570,7 +574,7 @@ set_state (Updates *u, State state, const char *version, const char *detail)
     show (u, state);
 }
 
-/* The title of an update: testing builds of the same month have the same
+/* The title of an update: testing builds of the same version have the same
  * name, so they are called "a new testing build" (the notifications say
  * the same, apps/update-notifier). */
 static char *
@@ -931,7 +935,8 @@ cancel_clicked (Updates *u)
 /* ---- checking ---- */
 
 /* xctl writes the names people read ("27.1 (testing build), build number
- * 2T4"): back to a name with the code in it ("27.1-2T4"), which
+ * 2T4", "27, build number 1S25"): back to a name with the code in it
+ * ("27.1-2T4", "27.0-1S25"), which
  * xe_version_display and build_of understand. Technical names (development
  * builds) come back unchanged. */
 static char *
@@ -954,6 +959,12 @@ from_readable (const char *text)
         return g_strdup (name);         /* a technical name (development build) */
     if (paren != NULL)
         *paren = '\0';
+    /* A major reads "27": its technical name is 27.0. */
+    if (*name != '\0' && strchr (name, '.') == NULL) {
+        char *full = g_strconcat (name, ".0", NULL);
+        g_free (name);
+        name = full;
+    }
     if (code != NULL)
         return g_strdup_printf ("%s-%s", name, code);
     return g_strdup (name);

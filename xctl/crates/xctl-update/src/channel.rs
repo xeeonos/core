@@ -1,7 +1,7 @@
 //! `xctl channel`: which stream of updates this system follows.
 //!
 //! The channels are the tags on the registry, and the branches they are
-//! built from: `stable` (fixed versions YY.MM.S, published by hand),
+//! built from: `stable` (fixed versions: 27, 27.1, 27.0.1, published by hand),
 //! and `testing` (what comes next).
 //!
 //! By default a system follows the channel its version was built for. The
@@ -50,7 +50,7 @@ fn published() -> Result<Vec<String>> {
 
 fn describe(channel: &str) -> &'static str {
     match channel {
-        "stable" => "fixed versions (YY.MM.S)",
+        "stable" => "fixed versions (27, 27.1, 27.0.1)",
         _ => "what comes next: new features and Arch snapshots",
     }
 }

@@ -20,7 +20,8 @@ publish job). Sections:
   - Known issues: the open "accepted-bug" issues (Arch bugs shipped with a
     security fix).
 The previous version is the newest tag of the channel on GitHub
-(v<YY.MM>.<S>-<c>S<n> for stable, v<YY.MM>-<c>T<n> for testing) other than
+(v<YY.M>[.<P>]-<c>S<n> for stable, v<YY.M>-<c>T<n> for testing; the newest
+by build code) other than
 <version>. Needs a full clone with the tags, and gh (GH_TOKEN) for the pull
 request titles and the issues. A part that cannot be worked out says so;
 the script itself does not fail because of it.
@@ -50,7 +51,12 @@ def gh(path, jq=None):
 
 
 def version_key(tag):
-    return [int(x) for x in re.findall(r"\d+", tag)]
+    """Newest = the highest build code (cycle, then count: 27.0.1-1S26 is
+    newer than 27.0-1S25); the names before the codes by their numbers."""
+    m = re.search(r"-(\d+)[A-Z](\d+)$", tag)
+    if m:
+        return [1, int(m[1]), int(m[2])]
+    return [0] + [int(x) for x in re.findall(r"\d+", tag)]
 
 
 def previous_tag(version, channel):
@@ -63,7 +69,7 @@ def previous_tag(version, channel):
         # tag go when the new one is published (build.yml).
         mine = mine or [t for t in tags if re.fullmatch(r"v\d+\.\d+-testing\.\d+", t)]
     else:
-        mine = [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+-\d+S\d+", t)]
+        mine = [t for t in tags if re.fullmatch(r"v\d+\.\d+(\.\d+)?-\d+S\d+", t)]
     mine = [t for t in mine if t != f"v{version}"]
     return max(mine, key=version_key) if mine else None
 
