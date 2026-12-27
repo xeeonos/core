@@ -72,7 +72,7 @@ green testing build, and it only opens pull requests
 |---|---|---|
 | By hand, usually Tuesday | **Update Arch snapshot** | a pull request that moves testing to the newest Arch snapshot; a broken patch is fixed in the same pull request |
 | By hand, usually every other Monday, after your OK | **Create new stable** (Run workflow on `testing`) | a pull request testing -> stable |
-| By hand every morning, and whenever a testing build turns green | **Security check** | Critical and High security fixes: opens the pull requests above at once |
+| By hand every morning, and whenever a testing build turns green | **Security check** | Critical and High security fixes: opens at once a snapshot pull request to testing and one to stable (only `Snapshot=` on top of stable, no novelty of testing) |
 
 Each pull request runs its CI and waits: merge it by hand once it is green,
 and the merge publishes (testing, or the next stable version). Red CI
@@ -88,8 +88,8 @@ publishes nothing.
 - `arch-bug`: an open critical/high Arch bug of a package that would
   change holds the snapshot back. Nothing to do: the workflow closes it when
   the bug no longer holds it back.
-- `security`: a security update has its pull requests: merge them once
-  green. The issue closes by itself once testing and stable both have the
+- `security`: a security update has its pull requests: they are merged
+  as soon as they are green, unless something blocks them. The issue closes by itself once testing and stable both have the
   fix. When Arch news or bugs hold it back, a comment on the issue asks you
   to decide. Wait (the next check opens the pull request once nothing
   holds it back), or ship
@@ -105,7 +105,7 @@ new stable** → "Run workflow" on `testing` (testing as it is now).
 
 The Security check after a testing build runs from the default branch
 (`stable`): a change to it takes effect once it reaches stable. A push to stable that
-changes only `.github/` or `docs/` publishes nothing.
+changes only `.github/`, `docs/` or `tools/ci/` publishes nothing.
 
 The secret `XEEONOS_BOT_TOKEN` is needed (already set up): GitHub → your
 avatar → Settings → Developer settings → Fine-grained tokens → Generate

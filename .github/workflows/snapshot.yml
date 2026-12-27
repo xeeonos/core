@@ -1,8 +1,14 @@
 name: Update Arch snapshot
 
-# Moves testing to a newer snapshot of the Arch Linux Archive (Snapshot= in
-# mkosi.conf): new kernel, libraries and security fixes, while every build
-# stays reproducible (docs/updates.md, "Arch snapshots").
+# Moves testing (or, for a security fix, stable) to a newer snapshot of the
+# Arch Linux Archive (Snapshot= in mkosi.conf): new kernel, libraries and
+# security fixes, while every build stays reproducible (docs/updates.md,
+# "Arch snapshots").
+#
+# Input "branch": testing (the usual one) or stable. On stable the pull
+# request changes only Snapshot= on top of stable as it is: none of the
+# novelties of testing go with it. security.yml uses it for a security fix
+# that stable lacks; merging it publishes the next stable version.
 #
 # When (no schedule: the owner decides when testing moves, docs/updates.md):
 # - by hand (Actions > Update Arch snapshot > Run workflow), usually on
@@ -39,6 +45,11 @@ name: Update Arch snapshot
 on:
   workflow_dispatch:
     inputs:
+      branch:
+        description: Which branch moves (stable only for a security fix)
+        type: choice
+        options: [testing, stable]
+        default: testing
       date:
         description: Snapshot date YYYY/MM/DD (empty = the newest complete one)
         type: string
@@ -59,11 +70,11 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: arch-snapshot-testing
+  group: arch-snapshot-${{ inputs.branch || 'testing' }}
   cancel-in-progress: false
 
 env:
-  BASE: testing
+  BASE: ${{ inputs.branch || 'testing' }}
   ACCEPT: ${{ inputs.accept_problems && '1' || '0' }}
   SECURITY: ${{ inputs.security }}
 
@@ -73,7 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: testing
+          ref: ${{ env.BASE }}
           persist-credentials: false
 
       - name: Pick the snapshot
@@ -107,7 +118,7 @@ jobs:
           echo "NEW=$date" >> "$GITHUB_ENV"
           echo "Current snapshot $current, candidate $date" >> "$GITHUB_STEP_SUMMARY"
           if [[ ! $date > $current ]]; then
-            echo "Testing already has it: nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            echo "$BASE already has it: nothing to do." >> "$GITHUB_STEP_SUMMARY"
             echo "STOP=1" >> "$GITHUB_ENV"
           fi
 
@@ -138,7 +149,7 @@ jobs:
           body=$RUNNER_TEMP/issue.md
           held=$(( ! ACCEPT ))
           if (( held )); then
-            note="Testing stays on the Arch snapshot $CURRENT: $NEW was held back. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            note="$BASE stays on the Arch snapshot $CURRENT: $NEW was held back. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           else
             note="Shipped anyway in the Arch snapshot $NEW, by hand${SECURITY:+, for the security update $SECURITY}."
           fi
@@ -185,8 +196,9 @@ jobs:
             tools/issues.sh open "$label" "$url" "Arch bug ($package): $title" "$body" > /dev/null
           done
 
+      # The arch-bug and accepted-bug issues follow testing.
       - name: Close the bug issues that no longer hold it back
-        if: env.STOP != '1'
+        if: env.STOP != '1' && env.BASE == 'testing'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -203,14 +215,14 @@ jobs:
       - name: Hold back
         if: env.STOP != '1' && env.PROBLEM == '1' && env.ACCEPT != '1'
         run: |
-          echo "### Held back: testing stays on $CURRENT (see the issues arch-news / arch-bug)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Held back: $BASE stays on $CURRENT (see the issues arch-news / arch-bug)" >> "$GITHUB_STEP_SUMMARY"
           echo "STOP=1" >> "$GITHUB_ENV"
           # A security update held back: the decision is the owner's.
           if [[ -n $SECURITY ]]; then
             for group in ${SECURITY//,/ }; do
               number=$(tools/issues.sh find security "$group")
               [[ -n $number ]] && tools/issues.sh comment "$number" \
-                "**Held back**: the Arch snapshot $NEW has the fix, but Arch news or bugs hold it back (issues arch-news / arch-bug, run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Your decision: wait (the next Security check opens the pull request once nothing holds it back), or ship it now: Actions → Update Arch snapshot → Run workflow, date $NEW, accept_problems on."
+                "**Held back**: the Arch snapshot $NEW has the fix, but Arch news or bugs hold it back (issues arch-news / arch-bug, run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Your decision: wait (the next Security check opens the pull request once nothing holds it back), or ship it now: Actions → Update Arch snapshot → Run workflow, branch $BASE, date $NEW, accept_problems on."
             done
           fi
           # Nothing to open an issue about: a red run is the notice.
@@ -249,7 +261,13 @@ jobs:
               echo "**Shipped despite the problems below (accepted by hand)**: they have \"accepted-bug\" / \"arch-news\" issues."
               echo
             fi
-            echo "**Not merged by itself**: merging it (by hand, once the CI is green) publishes testing. If the CI is red, fix it in this pull request."
+            if [[ $BASE == stable ]]; then
+              echo "Only the Arch snapshot changes, on top of stable as it is: nothing else of testing comes with it."
+              echo
+              echo "**Not merged by itself**: merging it (by hand, once the CI is green) publishes the next stable version. If the CI is red, fix it in this pull request."
+            else
+              echo "**Not merged by itself**: merging it (by hand, once the CI is green) publishes testing. If the CI is red, fix it in this pull request."
+            fi
             echo
             cat "$RUNNER_TEMP/report.md"
           } > "$RUNNER_TEMP/body.md"
@@ -272,7 +290,7 @@ jobs:
       # Closed only once the fix is on testing (its current snapshot): a fix
       # that is only in the pull request is noted, and the next run closes it.
       - name: Accepted bugs fixed?
-        if: always() && env.NEW != ''
+        if: always() && env.NEW != '' && env.BASE == 'testing'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
