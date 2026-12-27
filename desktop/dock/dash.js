@@ -580,8 +580,12 @@ export const DockDash = GObject.registerClass({
         appIcon.connectObject('notify::urgent', () => {
             if (appIcon.urgent) {
                 ensureActorVisibleInScrollView(this._scrollView, item);
-                if (Docking.DockManager.settings.showDockUrgentNotify &&
-                    !appIcon.focused && !this._underPointer(appIcon))
+                const {settings} = Docking.DockManager;
+                // XeeonOS: a dock that hides for windows comes up only
+                // where it has room, never over a window for an app that
+                // asks for attention (the icon still shows it).
+                if (settings.showDockUrgentNotify && !appIcon.focused &&
+                    (settings.dockFixed || settings.manualhide || !settings.intellihide))
                     this._requireVisibility(appIcon);
             } else {
                 this._releaseVisibility(appIcon);
@@ -622,24 +626,6 @@ export const DockDash = GObject.registerClass({
                 this._urgentIcons.clear();
                 this.requiresVisibility = false;
             });
-    }
-
-    // XeeonOS: is the window under the pointer one of `appIcon`'s? Then the
-    // user is already at that app (a file just dropped on it makes it
-    // urgent): no need to bring the dock up for it.
-    _underPointer(appIcon) {
-        const [x, y] = global.get_pointer();
-        const workspace = global.workspace_manager.get_active_workspace();
-        const top = global.get_window_actors()
-            .map(a => a.get_meta_window())
-            .filter(w => w && !w.minimized && !w.is_override_redirect() &&
-                !w.is_skip_taskbar() && w.located_on_workspace(workspace) &&
-                w.showing_on_its_workspace())
-            .findLast(w => {
-                const r = w.get_frame_rect();
-                return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
-            });
-        return !!top && appIcon.ownsWindow(top);
     }
 
     _releaseVisibility(appIcon) {
