@@ -103,7 +103,7 @@ fn channel_of(version: &str) -> Option<&'static str> {
     }
     match (code_of(version), dots) {
         (Some(c), 1) if c.contains('T') => Some("testing"),
-        (Some(c), 2) if c.contains('S') => Some("stable"),
+        (Some(c), 1 | 2) if c.contains('S') => Some("stable"),
         _ => None,
     }
 }
@@ -112,6 +112,11 @@ fn channel_of(version: &str) -> Option<&'static str> {
 /// shown here: testing builds are "a new testing build").
 fn display(version: &str) -> String {
     let (base, _) = version.split_once('-').unwrap_or((version, ""));
+    // A major, YY.0, reads YY (27.0-1S25 -> 27); its fixes keep the 0.
+    let base = base
+        .strip_suffix(".0")
+        .filter(|b| !b.contains('.'))
+        .unwrap_or(base);
     match channel_of(version) {
         Some("stable") => base.to_string(),
         _ => version.to_string(),
@@ -129,7 +134,7 @@ fn note_for(
     running: &str,
 ) -> Option<Note> {
     if let Some(v) = installed.map(first_line).filter(|v| !v.is_empty()) {
-        // Testing builds of the same month have the same name: "the new
+        // Testing builds of the same version have the same name: "the new
         // testing build" (Settings says the same).
         let title = if channel_of(v) == Some("testing") {
             tr("The new testing build is ready")
@@ -487,6 +492,11 @@ mod tests {
         assert_eq!(n.key, "system 26.12.2");
         assert_eq!(n.title, "XeeonOS 26.12.2 is available");
         assert!(!n.restart);
+        // A major reads "27"; its fix keeps the 0.
+        let n = note_for(None, None, Some("27.0-1S25\n1S25\n"), None, "26.12.8-0S1").unwrap();
+        assert_eq!(n.title, "XeeonOS 27 is available");
+        let n = note_for(Some("27.0.1-1S26\n1S26\n"), None, None, None, "27.0-1S25").unwrap();
+        assert_eq!(n.title, "XeeonOS 27.0.1 is ready");
         let n = note_for(
             None,
             None,

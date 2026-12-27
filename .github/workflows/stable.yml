@@ -2,8 +2,10 @@ name: Publish stable
 
 # Every push to stable (the merge of a pull request: from "Create new
 # stable", release.yml, or a backport) is published as the next stable
-# version, YY.MM.S (docs/updates.md): the month of today, S one more than the
-# last stable version of this month (tools/next-stable.sh). build.yml builds
+# version (docs/updates.md, tools/next-stable.sh), by the kind of the pull
+# request merged, the end of its branch: new-stable-<run>-major -> 27.0 (read
+# "27"), new-stable-<run>-minor -> 27.1, any other (a fix by hand,
+# arch-snapshot-stable) a patch -> 27.0.1. build.yml builds
 # that very commit, runs every test and the update from the previous stable
 # version, and publishes only if all are green
 # (the signed update on ghcr.io as <version> and channel stable, the GitHub
@@ -23,6 +25,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 # One at a time, never cancelled: each one needs the tag of the one before.
 concurrency:
@@ -31,17 +34,25 @@ concurrency:
 
 jobs:
   number:
-    name: Next YY.MM.S
+    name: Next stable version
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.number.outputs.version }}
+      branch: ${{ steps.number.outputs.branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: number
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(tools/next-stable.sh)
+          # The pull request this push merged (none: a push by hand, a patch).
+          branch=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq '[.[] | select(.base.ref == "stable" and .merged_at != null) | .head.ref] | first // ""')
+          version=$(STABLE_BRANCH=$branch tools/next-stable.sh)
+          echo "Kind: $(STABLE_BRANCH=$branch tools/next-stable.sh --kind) (branch ${branch:-none})" >> "$GITHUB_STEP_SUMMARY"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Stable version: $version ($GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -52,6 +63,7 @@ jobs:
     with:
       version: ${{ needs.number.outputs.version }}
       ref: ${{ github.sha }}
+      branch: ${{ needs.number.outputs.branch }}
     secrets: inherit
     permissions:
       contents: write
