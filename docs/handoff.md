@@ -105,7 +105,7 @@ new stable** → "Run workflow" on `testing` (testing as it is now).
 
 The Security check after a testing build runs from the default branch
 (`stable`): a change to it takes effect once it reaches stable. A push to stable that
-changes only `.github/` or `docs/` publishes nothing.
+changes only `.github/`, `docs/` or `tools/ci/` publishes nothing.
 
 The secret `XEEONOS_BOT_TOKEN` is needed (already set up): GitHub → your
 avatar → Settings → Developer settings → Fine-grained tokens → Generate
