@@ -1645,6 +1645,12 @@ class MenuGlass {
             menu.box.add_style_class_name('xeeonos-glass');
             border.connectObject('repaint', () => this._paint(menu, border), this);
             menu.connectObject('destroy', () => this._forget(menu), this);
+            // A menu that destroys itself (the window menu, when it closes)
+            // has already destroyed its actors when it says 'destroy':
+            // _forget must not touch them then.
+            border.connectObject('destroy', () => {
+                menu._xeeonosGone = true;
+            }, this);
             try {
                 this._makeLive(menu, border);
             } catch (e) {
@@ -1780,16 +1786,22 @@ class MenuGlass {
     }
 
     _forget(menu) {
-        menu.box?.disconnectObject(this);
+        const gone = menu._xeeonosGone;
+        if (!gone)
+            menu.box?.disconnectObject(this);
         if (menu._xeeonosLive) {
             menu._xeeonosLive.place.cancel();
-            menu._xeeonosLive.glass.destroy();
+            if (!gone)
+                menu._xeeonosLive.glass.destroy();
             delete menu._xeeonosLive;
         }
-        menu._boxPointer?._border?.disconnectObject(this);
+        if (!gone)
+            menu._boxPointer?._border?.disconnectObject(this);
         menu.disconnectObject(this);
-        menu.box?.remove_style_class_name('xeeonos-glass');
+        if (!gone)
+            menu.box?.remove_style_class_name('xeeonos-glass');
         delete menu._xeeonosSolid;
+        delete menu._xeeonosGone;
         this._menus.delete(menu);
     }
 
