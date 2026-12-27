@@ -16,11 +16,12 @@ name: Security check
 #   does not go out, Critical or not: the run comments on the "security"
 #   issue, and the decision is the owner's (Update Arch snapshot by hand,
 #   with "accept_problems").
-# - stable lacks a fix that the newest green build of testing has: "Create
-#   new stable" runs at once with that commit and opens the pull request
-#   for an extra stable version. This check also runs each time a build of
-#   testing turns green, so the pull request comes as soon as testing has
-#   the fix.
+# - stable lacks a fix that the newest green build of testing or the newest
+#   Arch snapshot has: "Update Arch snapshot" runs with branch stable and
+#   opens a pull request that moves only the snapshot of stable (the one of
+#   the newest green testing build if it has the fix, else the newest),
+#   none of the novelties of testing. Merging it publishes the next stable
+#   version.
 #
 # Each advisory acted upon gets a "security" issue (it notifies the owner),
 # closed by this workflow once neither testing nor stable is affected.
@@ -66,13 +67,16 @@ jobs:
           testing=$(snap origin/testing)
           stable=$(snap origin/stable)
           read -r green_sha green < <(tools/stable-candidate.sh green) || true
-          # The snapshot of the open "Update Arch snapshot" pull request.
-          pending=""
-          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=${GITHUB_REPOSITORY_OWNER}:arch-snapshot-testing&state=open" \
-            --jq '.[0].head.sha // empty')
-          if [[ -n $head ]]; then
-            git fetch --quiet origin "$head" && pending=$(snap "$head")
-          fi
+          # The snapshots of the open "Update Arch snapshot" pull requests.
+          pending() {
+            local head
+            head=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=${GITHUB_REPOSITORY_OWNER}:arch-snapshot-$1&state=open" \
+              --jq '.[0].head.sha // empty')
+            [[ -n $head ]] && git fetch --quiet origin "$head" && snap "$head"
+            return 0
+          }
+          pending=$(pending testing)
+          pending_stable=$(pending stable)
           newest=""
           for days in 1 2 3 4 5 6 7; do
             date=$(date -u -d "$days days ago" +%Y/%m/%d)
@@ -86,6 +90,7 @@ jobs:
             echo "STABLE=$stable"
             echo "GREEN=${green:-}"
             echo "PENDING=$pending"
+            echo "PENDING_STABLE=$pending_stable"
             echo "NEWEST=$newest"
           } | tee -a "$GITHUB_ENV"
           {
@@ -94,7 +99,8 @@ jobs:
             echo "| testing | $testing |"
             echo "| stable | $stable |"
             echo "| newest green testing build | ${green:-none} (${green_sha:-}) |"
-            echo "| open snapshot pull request | ${pending:-none} |"
+            echo "| open snapshot pull request, testing | ${pending:-none} |"
+            echo "| open snapshot pull request, stable | ${pending_stable:-none} |"
             echo "| newest in the Arch archive | ${newest:-not found} |"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
@@ -105,6 +111,7 @@ jobs:
           [[ -n $NEWEST ]] && sources+=(--source "newest=$NEWEST")
           [[ -n $GREEN ]] && sources+=(--source "green=$GREEN")
           [[ -n $PENDING ]] && sources+=(--source "pending=$PENDING")
+          [[ -n $PENDING_STABLE ]] && sources+=(--source "pending_stable=$PENDING_STABLE")
           python3 -I tools/arch-snapshot.py security --severity "$SEVERITY" \
             --image "testing=$TESTING" --image "stable=$STABLE" "${sources[@]}" \
             --state "$RUNNER_TEMP/security.json" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -121,16 +128,25 @@ jobs:
             -f ref=testing -f "inputs[date]=$NEWEST" -f "inputs[security]=$groups" --silent
           jq -c '.[]' <<< "$todo" > "$RUNNER_TEMP/acted"
 
+      # Only the snapshot of stable moves, on top of stable as it is: no
+      # novelty of testing goes with it. The snapshot of the newest green
+      # testing build when it has every fix (already tested there), else
+      # the newest one.
       - name: Stable
         run: |
           state=$RUNNER_TEMP/security.json
-          todo=$(jq -c '[.stable.advisories[] | select(.fixed_in | index("green"))]' "$state")
+          todo=$(jq -c '[.stable.advisories[] | select(((.fixed_in | index("green")) or (.fixed_in | index("newest"))) and (.fixed_in | index("pending_stable") | not))]' "$state")
           (( $(jq length <<< "$todo") )) || exit 0
           groups=$(jq -r 'map(.group) | join(", ")' <<< "$todo")
-          echo "### Stable: Create new stable from the newest green testing build, for $groups" >> "$GITHUB_STEP_SUMMARY"
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" \
-            -f ref=testing -f "inputs[candidate]=green" \
-            -f "inputs[reason]=Security update: $groups" --silent
+          if jq -e 'all(.fixed_in | index("green"))' <<< "$todo" > /dev/null; then
+            date=$GREEN
+          else
+            date=$NEWEST
+          fi
+          echo "### Stable: Update Arch snapshot of stable to $date for $groups" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/snapshot.yml/dispatches" \
+            -f ref=testing -f "inputs[branch]=stable" -f "inputs[date]=$date" \
+            -f "inputs[security]=$groups" --silent
           jq -c '.[]' <<< "$todo" >> "$RUNNER_TEMP/acted"
 
       - name: Issues
@@ -145,7 +161,7 @@ jobs:
                 echo
                 echo "CVE: $(jq -r '.issues | join(", ")' <<< "$a")"
                 echo
-                echo "The security update has its pull requests: testing first (Update Arch snapshot), then stable as an extra version (Create new stable). Neither is merged by itself: merge each one by hand once its CI is green (merging publishes it). This issue is closed by itself once neither testing nor stable is affected."
+                echo "The security update has its pull requests (Update Arch snapshot): one to testing and one to stable, which moves only the Arch snapshot of stable (merging it publishes the next stable version). Neither is merged by itself: merge each one once its CI is green. This issue is closed by itself once neither testing nor stable is affected."
                 echo
                 echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
               } > "$body"
