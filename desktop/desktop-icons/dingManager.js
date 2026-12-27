@@ -867,28 +867,33 @@ class LaunchSubprocess {
         this._launcher.set_cwd(cwd);
     }
 
+    // One line at a time in a loop. It used to call itself with `await` after
+    // each line: every line the desktop program printed added a pending
+    // promise that stayed in GNOME Shell until the program exited (about
+    // 120,000 of them, 80 MB, in 15 minutes of files coming and going on the
+    // desktop: XeeonOS stress test, 26.12-1T21).
     async readOutput(dataInputStream, cancellable) {
-        let textDecoder = new TextDecoder();
-        try {
-            const [output, length] =
-                await dataInputStream.read_line_async(
+        const textDecoder = new TextDecoder();
+        for (;;) {
+            let output, length;
+            try {
+                [output, length] = await dataInputStream.read_line_async(
                     GLib.PRIORITY_DEFAULT,
                     cancellable
                 );
-
-            if (length) {
-                console.log(
-                    `${this._processID}: ${textDecoder.decode(output)}`
-                );
+            } catch (e) {
+                if (!e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                    console.error(e, `${this._processID}_Error`);
+                return;
             }
-        } catch (e) {
-            if (e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+
+            // End of the stream: the program closed its output.
+            if (output === null)
                 return;
 
-            console.error(e, `${this._processID}_Error`);
+            if (length)
+                console.log(`${this._processID}: ${textDecoder.decode(output)}`);
         }
-
-        await this.readOutput(dataInputStream, cancellable);
     }
 
     /**
