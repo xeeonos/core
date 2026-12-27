@@ -59,9 +59,16 @@ fn activate_initrd() -> Result<()> {
     }
     let names: Vec<&str> = active.iter().map(|e| e.name.as_str()).collect();
     if names.is_empty() {
-        println!("Extensions for XeeonOS {version}: none");
+        println!(
+            "Extensions for XeeonOS {}: none",
+            crate::version::display(&version)
+        );
     } else {
-        println!("Extensions for XeeonOS {version}: {}", names.join(", "));
+        println!(
+            "Extensions for XeeonOS {}: {}",
+            crate::version::display(&version),
+            names.join(", ")
+        );
     }
     Ok(())
 }

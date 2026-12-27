@@ -232,7 +232,10 @@ fn sync() -> Result<bool> {
     if let Some(running) = version::running() {
         let esp = boot::esp();
         for v in boot::park(&esp, &running)? {
-            println!("Boot menu: XeeonOS {v} kept for rollback, out of the menu");
+            println!(
+                "Boot menu: XeeonOS {} kept for rollback, out of the menu",
+                version::display(&v)
+            );
             changed = true;
         }
         // The version preferred by the last update (boot::prefer) has

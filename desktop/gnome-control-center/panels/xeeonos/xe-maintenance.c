@@ -113,7 +113,10 @@ snapshots_state (JsonObject *state, gpointer data)
             title = g_strdup (XE_("Before a restore"));
             subtitle = g_strdup_printf (XE_("%s · automatic"), date);
         } else if (g_str_has_prefix (reason, "before-")) {
-            title = g_strdup_printf (XE_("Before %s"), reason + strlen ("before-"));
+            /* The name people read (27 (testing build), build number 1T34),
+             * not the technical one in the snapshot's name (27.0-1T34). */
+            g_autofree char *version = xe_version_labeled (reason + strlen ("before-"));
+            title = g_strdup_printf (XE_("Before %s"), version);
             /* Translators: "Today, 10:12 · automatic". */
             subtitle = g_strdup_printf (XE_("%s · automatic"), date);
         } else {

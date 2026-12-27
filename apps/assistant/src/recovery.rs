@@ -440,10 +440,20 @@ fn snapshot_text(name: &str) -> (String, String) {
     } else {
         time.to_string()
     };
-    (
-        format!("{date} {time}").trim().to_string(),
-        why.replace('-', " "),
-    )
+    // The version by the name people read (27.0-1T34 -> "27 (testing
+    // build), build number 1T34"), as Settings > Snapshots shows it; the
+    // snapshot keeps its name.
+    let why = match why {
+        "manual" => tr("Taken by hand"),
+        "before-restore" => tr("Before a restore"),
+        w => match w.strip_prefix("before-") {
+            Some(version) => {
+                tr("Before {version}").replace("{version}", &ui::version_label(version))
+            }
+            None => w.replace('-', " "),
+        },
+    };
+    (format!("{date} {time}").trim().to_string(), why)
 }
 
 fn restore_page(ctx: &Rcx, snapshots: &Value) -> adw::NavigationPage {
@@ -878,6 +888,19 @@ mod tests {
             ("2026-12-04 01:12".to_string(), "update".to_string())
         );
         assert_eq!(snapshot_text("odd").0, "odd");
+        assert_eq!(
+            snapshot_text("2026-12-27_203000-before-27.0-1T34").1,
+            "Before 27 (testing build), build number 1T34"
+        );
+        assert_eq!(
+            snapshot_text("2026-12-20_101500-before-26.12.7").1,
+            "Before 26.12.7"
+        );
+        assert_eq!(
+            snapshot_text("2026-12-20_101500-before-27.0-1S35").1,
+            "Before 27"
+        );
+        assert_eq!(snapshot_text("2026-12-20_101500-manual").1, "Taken by hand");
     }
 
     #[test]
