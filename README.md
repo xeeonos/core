@@ -97,7 +97,7 @@ workflow run as the `xeeonos-iso` artifact.
   ([docs/secure-boot.md](docs/secure-boot.md)).
 
 The live system reads its programs from the USB stick or DVD (keep it in
-while it runs; 4 GB of RAM are enough) and opens the
+while it runs; 2 GB of RAM are enough, 3 GB for the network ISO) and opens the
 graphical installer by itself (XeeonOS Assistant, `apps/assistant`,
 [docs/assistant.md](docs/assistant.md)); without graphics, the text
 installer `xctl install-system`. It does not touch your disks unless you
