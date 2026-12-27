@@ -3,18 +3,22 @@ name: Security check
 # Every day, the advisories of the Arch security tracker
 # (security.archlinux.org) against the packages of testing and of stable
 # (tools/arch-snapshot.py security), severities in SEVERITY below. Lower
-# ones wait for the weekly "Update Arch snapshot".
+# ones wait for the next "Update Arch snapshot".
+#
+# The only automatic part of the Arch cycle, and it only opens pull
+# requests: nothing is merged or published by itself (docs/updates.md).
 #
 # - testing lacks a fix that the newest Arch snapshot has: "Update Arch
 #   snapshot" runs at once with that snapshot (unless its open pull request
-#   already has the fix). If Arch news or bugs hold the snapshot back, it
+#   already has the fix) and opens its pull request to testing. If Arch news or bugs hold the snapshot back, it
 #   does not go out, Critical or not: the run comments on the "security"
 #   issue, and the decision is the owner's (Update Arch snapshot by hand,
 #   with "accept_problems").
 # - stable lacks a fix that the newest green build of testing has: "Create
-#   new stable" runs at once with that commit, as an extra stable version.
-#   This check also runs each time a build of testing turns green, so stable
-#   follows as soon as testing has the fix.
+#   new stable" runs at once with that commit and opens the pull request
+#   for an extra stable version. This check also runs each time a build of
+#   testing turns green, so the pull request comes as soon as testing has
+#   the fix.
 #
 # Each advisory acted upon gets a "security" issue (it notifies the owner),
 # closed by this workflow once neither testing nor stable is affected.
@@ -129,7 +133,7 @@ jobs:
           echo "### Stable: Create new stable from the newest green testing build, for $groups" >> "$GITHUB_STEP_SUMMARY"
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" \
             -f ref=testing -f "inputs[candidate]=green" \
-            -f "inputs[reason]=Security update: $groups" -f "inputs[auto_merge]=true" --silent
+            -f "inputs[reason]=Security update: $groups" --silent
           jq -c '.[]' <<< "$todo" >> "$RUNNER_TEMP/acted"
 
       - name: Issues
@@ -144,7 +148,7 @@ jobs:
                 echo
                 echo "CVE: $(jq -r '.issues | join(", ")' <<< "$a")"
                 echo
-                echo "The security update is on its way: testing first (Update Arch snapshot), then stable as an extra version (Create new stable), each merged by itself when its CI is green. This issue is closed by itself once neither testing nor stable is affected."
+                echo "The security update has its pull requests: testing first (Update Arch snapshot), then stable as an extra version (Create new stable). Neither is merged by itself: merge each one by hand once its CI is green (merging publishes it). This issue is closed by itself once neither testing nor stable is affected."
                 echo
                 echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
               } > "$body"

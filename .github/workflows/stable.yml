@@ -10,10 +10,16 @@ name: Publish stable
 # release v<version> with the network ISO). If anything is red nothing is
 # published: "Re-run failed jobs" tries again with the same number. The
 # optional extensions are then built and published by xeeonos/extensions.
+#
+# A push that changes only the workflows or the documentation is not a new
+# version: nothing in the images changes, so nothing is published.
 
 on:
   push:
     branches: [stable]
+    paths-ignore:
+      - '.github/**'
+      - 'docs/**'
 
 permissions:
   contents: read

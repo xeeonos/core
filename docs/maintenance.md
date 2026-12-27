@@ -86,9 +86,10 @@ Attach it to the [bug report](https://github.com/xeeonos/core/issues).
 
 ## Arch snapshot
 
-The snapshot (`Snapshot=` in `mkosi.conf`) moves by itself: every Tuesday
-on testing, every other Monday on stable, and at once for a security fix,
-with checks on the Arch news, bug tracker and security tracker
+The snapshot (`Snapshot=` in `mkosi.conf`) moves through pull requests
+that are merged by hand: started by hand on testing (usually Tuesday) and
+on stable (usually every other Monday, after the owner's OK), and opened
+at once by the daily Security check for a security fix, with checks on the Arch news, bug tracker and security tracker
 (`tools/arch-snapshot.py`). See [updates.md](updates.md#arch-snapshots)
 for the calendar, the issues it opens (`arch-news`, `arch-bug`,
 `accepted-bug`, `security`) and what to do with them. The workflows need

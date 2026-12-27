@@ -63,50 +63,48 @@ To try an image by hand: download the artifact `disk-image` or
 
 ## The calendar (Arch snapshot and stable)
 
-Nothing needs a click any more ([updates.md](updates.md#arch-snapshots)
-has the details). Times are in Rome:
+Only the Security check runs by itself, and it only opens pull requests:
+nothing is merged or published by itself
+([updates.md](updates.md#arch-snapshots) has the details).
 
 | When | Workflow | What |
 |---|---|---|
-| Tuesday 22:00 | **Update Arch snapshot** | testing moves to Monday's Arch snapshot |
-| Every other Monday 19:00, from 2026-12-21 | **Create new stable** | stable gets the newest green testing commit whose snapshot has been on testing for at least 5 days |
-| Every day, and whenever a testing build turns green | **Security check** | Critical and High security fixes: testing at once, then stable as an extra version |
+| By hand, usually Tuesday | **Update Arch snapshot** | a pull request that moves testing to the newest Arch snapshot; a broken patch is fixed in the same pull request |
+| By hand, usually every other Monday, after your OK | **Create new stable** (Run workflow on `testing`) | a pull request testing -> stable |
+| Every day, and whenever a testing build turns green | **Security check** | Critical and High security fixes: opens the pull requests above at once |
 
-Each one opens a pull request that merges itself when its CI is green
-and publishes; red CI publishes nothing (and GitHub tells you the run
-failed). The pull request to stable is merged only after its own Build
-has finished green (stable-merge.yml), not by GitHub's auto-merge.
+Each pull request runs its CI and waits: merge it by hand once it is green,
+and the merge publishes (testing, or the next stable version). Red CI
+publishes nothing.
 
 **What you get, as GitHub issues** (they notify you, and you are assigned):
 
 - `arch-news`: Arch published news since the current snapshot. The
   weekly update stays on the old snapshot until you read it. Read it, make
   a pull request to testing if XeeonOS needs a change, then **close the
-  issue**: from the next Tuesday the news no longer holds anything back
-  (or run Update Arch snapshot by hand).
+  issue**: from then on the news no longer holds anything back (run Update
+  Arch snapshot again).
 - `arch-bug`: an open critical/high Arch bug of a package that would
   change holds the snapshot back. Nothing to do: the workflow closes it when
   the bug no longer holds it back.
-- `security`: a security update is on its way. Nothing to do: it closes
-  by itself once testing and stable both have the fix. **Except** when Arch
-  news or bugs hold it back: then a comment on the issue asks you to
-  decide. Wait (it goes out by itself once nothing holds it back), or ship
+- `security`: a security update has its pull requests: merge them once
+  green. The issue closes by itself once testing and stable both have the
+  fix. When Arch news or bugs hold it back, a comment on the issue asks you
+  to decide. Wait (the daily check opens the pull request once nothing
+  holds it back), or ship
   it now: Actions → Update Arch snapshot → "Run workflow" with the date in
   the comment and `accept_problems` on.
 - `accepted-bug`: a security fix you shipped together with a known Arch
   bug. Every later snapshot update checks it: it closes the issue once
   testing is on a snapshot with the fix, and comments otherwise.
-- `stable-waits`: testing has accepted bugs, so stable does not move by
-  itself. Try testing on your PC, then **close the issue**: stable starts
-  at once. Or leave it: once the bugs are fixed on testing, stable goes
-  by itself.
 
 **By hand**, when you want: Actions → **Update Arch snapshot** → "Run
 workflow" (a date `YYYY/MM/DD`, or empty for the newest); Actions → **Create
 new stable** → "Run workflow" on `testing` (testing as it is now).
 
-The schedules run from the default branch (`stable`): a change to them
-takes effect once it reaches stable.
+The Security check's schedule runs from the default branch (`stable`): a
+change to it takes effect once it reaches stable. A push to stable that
+changes only `.github/` or `docs/` publishes nothing.
 
 The secret `XEEONOS_BOT_TOKEN` is needed (already set up): GitHub → your
 avatar → Settings → Developer settings → Fine-grained tokens → Generate
