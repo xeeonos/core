@@ -96,7 +96,8 @@ workflow run as the `xeeonos-iso` artifact.
   Secure Boot off to try it, or enroll the XeeonOS keys
   ([docs/secure-boot.md](docs/secure-boot.md)).
 
-The live system runs entirely from RAM (allow at least 4 GB) and opens the
+The live system reads its programs from the USB stick or DVD (keep it in
+while it runs; 4 GB of RAM are enough) and opens the
 graphical installer by itself (XeeonOS Assistant, `apps/assistant`,
 [docs/assistant.md](docs/assistant.md)); without graphics, the text
 installer `xctl install-system`. It does not touch your disks unless you

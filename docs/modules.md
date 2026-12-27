@@ -23,7 +23,7 @@ snapshot, output, tools tree) stay in the top-level `mkosi.conf`.
 | `system` | core | Sealed disk: ESP, A/B `/usr` slots (erofs + dm-verity), Btrfs data partition, hermetic `/etc`, sysupdate definitions, boot health check, first-boot setup, Recovery boot entry |
 | `tools` | core | SSH (server off by default), FUSE 2 for AppImage, command line tools (vim, htop, rsync, git, dig, ...), Python with pip and pipx; podman and distrobox are optional extensions, see [tools.md](tools.md); not in the live ISO |
 | `xctl` | core | The `xctl` system tool (Rust, source in `xctl/`): status, update, rollback, channel, packages, setup, install-system |
-| `live` | optional | Live ISO: UKI running from RAM, root autologin, installer tools; replaces `system` |
+| `live` | optional | Live ISO: UKI with `/usr` read from the ISO (erofs + dm-verity), root autologin, installer tools; replaces `system` |
 | `audio` | optional | Sound for every desktop: PipeWire (PulseAudio, ALSA and JACK interfaces) |
 | `gnome` | optional | GNOME desktop, minimal: GNOME Shell on Wayland, GDM login screen, Settings (network, Bluetooth, screens, power, sound, printers), the XeeonOS look (wallpaper, XeeonOS Shell and Dock, see [desktop.md](desktop.md)), Ptyxis, Files, Disks, laptop services (fingerprints, Thunderbolt, sensors, two GPUs), phones, shared folders, OpenVPN (see [desktop.md](desktop.md)) |
 
