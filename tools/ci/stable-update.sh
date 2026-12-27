@@ -82,7 +82,7 @@ systemctl start network-online.target
 xctl extensions enable ci-hello --from http://10.0.2.2:8080
 xeeonos-hello | sed s,^,HELLO-,
 " --http "$old_dir" \
-    --expect "XeeonOS $old \(build" \
+    --expect "XeeonOS $(shown "$old")" \
     --expect "Signature: valid" \
     --expect "Extension ci-hello: on" \
     --expect "HELLO-Hello from the ci-hello extension"
