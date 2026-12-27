@@ -12,11 +12,22 @@
 #   tools/issues.sh comment <number> <text>
 #   tools/issues.sh close <number> <text>
 #
-# Uses gh with the workflow's own token (GH_TOKEN): issues it opens notify
-# the owner of the repository, who is also assigned to them.
+# Uses gh with the workflow's own token (GH_TOKEN): issues it opens are
+# assigned, so that they notify someone, to the owner of the repository when
+# it is a person, else (an organization, as xeeonos is) to whoever started
+# the run (GITHUB_TRIGGERING_ACTOR, unless it is a bot). An organization
+# cannot be assigned: GitHub refused the whole issue (HTTP 422).
 set -euo pipefail
 repo=${GITHUB_REPOSITORY:?}
 owner=${GITHUB_REPOSITORY_OWNER:-${repo%%/*}}
+
+assignee() {  # who gets the issues (empty: nobody)
+    if [[ $(gh api "users/$owner" --jq .type 2>/dev/null) == User ]]; then
+        echo "$owner"
+    elif [[ -n ${GITHUB_TRIGGERING_ACTOR:-} && $GITHUB_TRIGGERING_ACTOR != *"[bot]" ]]; then
+        echo "$GITHUB_TRIGGERING_ACTOR"
+    fi
+}
 
 issues() {  # <label> <state>: "number<TAB>key" lines
     local page=1 out
@@ -46,9 +57,17 @@ open)
     number=$("$0" find "$label" "$key")
     if [[ -z $number ]]; then
         { cat "$body"; echo; echo "<!-- key: $key -->"; } > "$body.full"
-        number=$(gh api "repos/$repo/issues" -f title="$title" \
-            -F body=@"$body.full" -f "labels[]=$label" -f "assignees[]=$owner" \
-            --jq .number)
+        who=$(assignee)
+        assign=()
+        [[ -n $who ]] && assign=(-f "assignees[]=$who")
+        # On a refusal, GitHub's reason in the log (gh says only "Validation
+        # Failed").
+        if ! reply=$(gh api "repos/$repo/issues" -f title="$title" \
+            -F body=@"$body.full" -f "labels[]=$label" "${assign[@]}" 2>"$body.err"); then
+            echo "cannot open the issue \"$title\": $(cat "$body.err") $reply" >&2
+            exit 1
+        fi
+        number=$(jq -r .number <<< "$reply")
     fi
     echo "$number"
     ;;
