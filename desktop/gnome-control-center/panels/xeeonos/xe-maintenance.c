@@ -18,6 +18,8 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <glib/gstdio.h>
+
 #include "xeeonos.h"
 
 #define RECOVERY_SERVICE "xeeonos-restart-recovery.service"
@@ -306,11 +308,19 @@ typedef struct {
     GtkWidget *previous;
     GtkWidget *back;
     GtkWidget *report;
+    char *report_dir;   /* where xctl writes the report, until it is saved */
     int seconds;
     gboolean loading;
 } Recovery;
 
 static void recovery_refresh (Recovery *r);
+
+static void
+recovery_free (Recovery *r)
+{
+    g_free (r->report_dir);
+    g_free (r);
+}
 
 static void
 menu_subtitle (Recovery *r)
@@ -472,8 +482,8 @@ report_saved (GtkWidget *page, const char *path)
     adw_dialog_present (dialog, page);
 }
 
-/* The report is written by xctl in /var/tmp and given to this user; it
- * goes where they choose (cancel = not wanted, removed). */
+/* xctl writes the report, as this user's file, in a folder of theirs in
+ * /tmp; it then goes where they choose (cancel = not wanted, removed). */
 static void
 save_chosen (GObject *source, GAsyncResult *result, gpointer data)
 {
@@ -481,11 +491,14 @@ save_chosen (GObject *source, GAsyncResult *result, gpointer data)
     GFile *temp = g_object_get_data (source, "xe-report");
     g_autoptr(GError) error = NULL;
     g_autoptr(GFile) dest = gtk_file_dialog_save_finish (GTK_FILE_DIALOG (source), result, &error);
+    g_autoptr(GFile) folder = g_file_get_parent (temp);
 
     if (dest == NULL) {
         g_file_delete (temp, NULL, NULL);
+        g_file_delete (folder, NULL, NULL);
     } else if (g_file_move (temp, dest, G_FILE_COPY_OVERWRITE, NULL, NULL, NULL, &error)) {
         g_autofree char *path = g_file_get_path (dest);
+        g_file_delete (folder, NULL, NULL);
         report_saved (page, path);
     } else {
         g_autofree char *at = g_file_get_path (temp);
@@ -499,10 +512,11 @@ static void
 reported (gboolean ok, const char *out, const char *err, gpointer data)
 {
     Recovery *r = g_object_get_data (G_OBJECT (data), "xe-recovery");
+    g_autofree char *folder = g_steal_pointer (&r->report_dir);
 
     gtk_widget_set_sensitive (r->report, TRUE);
     if (ok) {
-        /* "Report written to /var/tmp/xeeonos-report-....tar.zst" */
+        /* "Report written to /tmp/xeeonos-report-XXXXXX/xeeonos-report-<date>.tar.zst" */
         const char *at = strstr (out, "Report written to ");
         g_autofree char *path = NULL;
         g_autoptr(GFile) temp = NULL;
@@ -511,6 +525,8 @@ reported (gboolean ok, const char *out, const char *err, gpointer data)
         GtkFileDialog *dialog;
 
         if (at == NULL) {
+            if (folder != NULL)
+                g_rmdir (folder);
             xe_alert (GTK_WIDGET (r->page), XE_("No report was created"), XE_("It did not work."));
             g_object_unref (r->page);
             return;
@@ -534,14 +550,24 @@ reported (gboolean ok, const char *out, const char *err, gpointer data)
         g_autofree char *why = xe_error_text (err, XE_("It did not work."));
         xe_alert (GTK_WIDGET (r->page), XE_("No report was created"), why);
     }
+    if (folder != NULL)
+        g_rmdir (folder);
     g_object_unref (r->page);
 }
 
 static void
 report_clicked (Recovery *r)
 {
-    const char *args[] = { "report", NULL };
+    g_autoptr(GError) error = NULL;
+    const char *args[] = { "report", "--output", NULL, NULL };
 
+    g_clear_pointer (&r->report_dir, g_free);
+    r->report_dir = g_dir_make_tmp ("xeeonos-report-XXXXXX", &error);
+    if (r->report_dir == NULL) {
+        xe_alert (GTK_WIDGET (r->page), XE_("No report was created"), error->message);
+        return;
+    }
+    args[2] = r->report_dir;
     gtk_widget_set_sensitive (r->report, FALSE);
     xe_admin (args, NULL, reported, g_object_ref (r->page));
 }
@@ -556,7 +582,7 @@ xe_recovery_page_new (void)
     GtkWidget *row, *button;
 
     r->page = xe_page_new (XE_("Startup & Recovery"), "xeeonos-recovery", &prefs);
-    g_object_set_data_full (G_OBJECT (r->page), "xe-recovery", r, g_free);
+    g_object_set_data_full (G_OBJECT (r->page), "xe-recovery", r, (GDestroyNotify) recovery_free);
 
     group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (group, XE_("Startup"));

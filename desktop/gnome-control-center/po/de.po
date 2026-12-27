@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: XeeonOS Settings\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 00:26+0000\n"
+"POT-Creation-Date: 2026-12-27 00:35+0000\n"
 "PO-Revision-Date: 2026-12-21 20:58+0000\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -187,7 +187,7 @@ msgid "_Install"
 msgstr "_Installieren"
 
 #: desktop/gnome-control-center/panels/xeeonos/cc-overview-panel.c:173
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:406
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:416
 #: desktop/gnome-control-center/panels/xeeonos/xe-updates.c:684
 #: desktop/gnome-control-center/panels/xeeonos/xe-updates.c:699
 msgid "_Restart Now"
@@ -374,12 +374,12 @@ msgstr "%s · %s ab dem nächsten Neustart"
 #: desktop/gnome-control-center/panels/xeeonos/xe-extensions.c:772
 #: desktop/gnome-control-center/panels/xeeonos/xe-hooks.c:339
 #: desktop/gnome-control-center/panels/xeeonos/xe-hooks.c:687
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:143
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:247
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:374
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:411
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:514
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:534
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:145
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:249
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:384
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:421
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:530
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:550
 #: desktop/gnome-control-center/panels/xeeonos/xe-security.c:181
 #: desktop/gnome-control-center/panels/xeeonos/xe-security.c:411
 #: desktop/gnome-control-center/panels/xeeonos/xe-updates.c:1197
@@ -704,7 +704,7 @@ msgid "Hibernation"
 msgstr "Ruhezustand"
 
 #: desktop/gnome-control-center/panels/xeeonos/xe-hooks.c:449
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:563
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:589
 #: desktop/gnome-control-center/panels/xeeonos/xe-security.c:350
 msgid "Changing it asks for the password of an administrator."
 msgstr "Zum Ändern wird das Passwort eines Administrators benötigt."
@@ -783,15 +783,15 @@ msgstr "_Anmeldeton"
 msgid "Play a short sound when you log in"
 msgstr "Beim Anmelden einen kurzen Klang abspielen"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:33
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:35
 msgid "Could not restart into Recovery"
 msgstr "Neustart in Recovery nicht möglich"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:46
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:48
 msgid "Restart into Recovery?"
 msgstr "In die Wiederherstellung neu starten?"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:47
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:49
 msgid ""
 "Recovery can reinstall XeeonOS, go back to the previous version, bring back "
 "a snapshot or erase everything. The computer restarts now: save your work "
@@ -801,51 +801,51 @@ msgstr ""
 "einen Snapshot zurückholen oder alles löschen. Der Computer startet jetzt "
 "neu: Speichere vorher deine Arbeit."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:48
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:50
 msgid "_Restart"
 msgstr "_Neu starten"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:111
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:113
 msgid "Before a restore"
 msgstr "Vor einer Wiederherstellung"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:112
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:116
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:114
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:118
 #, c-format
 msgid "%s · automatic"
 msgstr "%s · automatisch"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:114
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:116
 #, c-format
 msgid "Before %s"
 msgstr "Vor %s"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:118
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:120
 msgid "Taken by hand"
 msgstr "Von Hand erstellt"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:124
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:126
 msgid "None yet"
 msgstr "Noch keiner"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:124
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:126
 msgid "One is taken before every update."
 msgstr "Vor jedem Update wird einer erstellt."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:141
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:143
 msgid "Snapshot taken"
 msgstr "Snapshot erstellt"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:144
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:146
 msgid "No snapshot was taken"
 msgstr "Es wurde kein Snapshot erstellt"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:167
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:173
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:169
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:175
 msgid "Snapshots"
 msgstr "Snapshots"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:170
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:172
 msgid ""
 "Copies of the settings and of the files of every user, taken by themselves "
 "before every update. They take room only for what changed since."
@@ -854,36 +854,36 @@ msgstr ""
 "automatisch erstellt werden. Sie belegen nur Platz für das, was sich seitdem "
 "geändert hat."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:174
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:176
 msgid "The newest three are kept."
 msgstr "Die drei neuesten werden behalten."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:177
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:179
 msgid "_Take Now"
 msgstr "Jetzt _erstellen"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:187
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:189
 msgid "Bring Back a Snapshot"
 msgstr "Einen Snapshot zurückholen"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:188
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:190
 msgid "Restart into Recovery: the current state is saved first."
 msgstr "In Recovery neu starten: Der aktuelle Zustand wird vorher gesichert."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:189
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:588
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:191
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:614
 msgid "_Restart…"
 msgstr "_Neu starten …"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:225
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:227
 msgid "The disk is in good shape"
 msgstr "Der Datenträger ist in gutem Zustand"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:225
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:227
 msgid "The disk has a problem"
 msgstr "Der Datenträger hat ein Problem"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:229
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:231
 msgid ""
 "Copy your files somewhere else (another disk, the cloud), then create a "
 "report in Startup & Recovery."
@@ -891,19 +891,19 @@ msgstr ""
 "Kopiere deine Dateien an einen anderen Ort (anderer Datenträger, Cloud) und "
 "erstelle dann einen Bericht unter Start und Wiederherstellung."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:248
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:250
 msgid "Could not check the disk"
 msgstr "Der Datenträger konnte nicht geprüft werden"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:250
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:252
 msgid "Checked now"
 msgstr "Gerade geprüft"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:273
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:275
 msgid "Disk Health"
 msgstr "Datenträgerzustand"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:276
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:278
 msgid ""
 "Checked every day: errors of the file system (Btrfs) and the disk's own "
 "report (SMART). A notice appears when something is wrong."
@@ -911,27 +911,27 @@ msgstr ""
 "Täglich geprüft: Fehler des Dateisystems (Btrfs) und der eigene Bericht des "
 "Datenträgers (SMART). Wenn etwas nicht stimmt, erscheint ein Hinweis."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:285
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:287
 msgid "_Check Now"
 msgstr "Jetzt _prüfen"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:291
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:293
 msgid "Problems"
 msgstr "Probleme"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:321
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:331
 msgid "Hidden: hold a key at power on to see it."
 msgstr ""
 "Ausgeblendet: Halte beim Einschalten eine Taste gedrückt, um es zu sehen."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:323
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:333
 #, c-format
 msgid "Shown for %d second at power on."
 msgid_plural "Shown for %d seconds at power on."
 msgstr[0] "Beim Einschalten %d Sekunde lang angezeigt."
 msgstr[1] "Beim Einschalten %d Sekunden lang angezeigt."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:351
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:361
 #, c-format
 msgid ""
 "XeeonOS %s starts at the next restart. Your files and settings are not "
@@ -940,7 +940,7 @@ msgstr ""
 "XeeonOS %s startet beim nächsten Neustart. Deine Dateien und Einstellungen "
 "bleiben unberührt."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:354
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:364
 msgid ""
 "The version before this one starts at the next restart. Your files and "
 "settings are not touched."
@@ -948,37 +948,37 @@ msgstr ""
 "Die Version vor dieser startet beim nächsten Neustart. Deine Dateien und "
 "Einstellungen bleiben unberührt."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:372
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:382
 #: desktop/gnome-control-center/panels/xeeonos/xe-security.c:179
 #: desktop/gnome-control-center/panels/xeeonos/xe-updates.c:1189
 msgid "Saved"
 msgstr "Gespeichert"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:375
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:385
 msgid "Could not change the boot menu"
 msgstr "Das Startmenü konnte nicht geändert werden"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:404
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:414
 msgid "Restart Now?"
 msgstr "Jetzt neu starten?"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:405
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:415
 msgid "The previous version starts at the next restart."
 msgstr "Die vorherige Version startet beim nächsten Neustart."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:406
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:416
 msgid "_Later"
 msgstr "_Später"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:412
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:422
 msgid "Could not go back"
 msgstr "Zurückkehren nicht möglich"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:429
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:439
 msgid "Go Back to the Previous Version?"
 msgstr "Zur vorherigen Version zurückkehren?"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:430
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:440
 msgid ""
 "This version is turned off until the next update, which installs it again. "
 "Your files and settings are not touched."
@@ -986,11 +986,11 @@ msgstr ""
 "Diese Version bleibt bis zum nächsten Update ausgeschaltet, das sie erneut "
 "installiert. Deine Dateien und Einstellungen bleiben unberührt."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:431
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:441
 msgid "_Go Back"
 msgstr "_Zurückkehren"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:462
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:472
 #, c-format
 msgid ""
 "Attach it to the report of the problem. It holds versions, disks and logs, "
@@ -1003,102 +1003,103 @@ msgstr ""
 "\n"
 "%s"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:463
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:473
 msgid "Report Created"
 msgstr "Bericht erstellt"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:464
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:474
 msgid "_Show in Files"
 msgstr "In _Dateien zeigen"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:466
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:476
 #: desktop/gnome-control-center/panels/xeeonos/xe-util.c:272
 msgid "_Close"
 msgstr "_Schließen"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:493
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:506
 msgid "Could not save the report"
 msgstr "Der Bericht konnte nicht gespeichert werden"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:514
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:535
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:530
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:551
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:567
 msgid "No report was created"
 msgstr "Es wurde kein Bericht erstellt"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:524
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:540
 msgid "Save the Report"
 msgstr "Bericht speichern"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:558
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:584
 msgid "Startup & Recovery"
 msgstr "Start und Wiederherstellung"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:562
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:588
 msgid "Startup"
 msgstr "Start"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:565
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:591
 msgid "Hidden"
 msgstr "Ausgeblendet"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:566
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:592
 msgid "3 seconds"
 msgstr "3 Sekunden"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:567
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:593
 msgid "5 seconds"
 msgstr "5 Sekunden"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:568
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:594
 msgid "10 seconds"
 msgstr "10 Sekunden"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:569
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:595
 msgid "30 seconds"
 msgstr "30 Sekunden"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:571
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:597
 msgid "_Boot Menu"
 msgstr "_Startmenü"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:581
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:607
 msgid "Recovery"
 msgstr "Wiederherstellung"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:582
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:608
 msgid "Go Back to the Previous Version"
 msgstr "Zur vorherigen Version zurückkehren"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:583
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:609
 msgid "_Go Back…"
 msgstr "_Zurückkehren …"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:586
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:612
 msgid "Restart into Recovery"
 msgstr "In Recovery neu starten"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:587
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:613
 msgid "Reinstall, bring back a snapshot, open a shell, erase everything."
 msgstr ""
 "Neu installieren, einen Snapshot zurückholen, eine Shell öffnen, alles "
 "löschen."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:594
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:620
 msgid "Report a Problem"
 msgstr "Ein Problem melden"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:595
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:621
 msgid "Create a Report"
 msgstr "Einen Bericht erstellen"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:596
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:622
 msgid ""
 "Versions, disks and logs in one file, to attach to the report of a problem."
 msgstr ""
 "Versionen, Datenträger und Protokolle in einer Datei, zum Anhängen an die "
 "Meldung eines Problems."
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:597
+#: desktop/gnome-control-center/panels/xeeonos/xe-maintenance.c:623
 msgid "C_reate…"
 msgstr "_Erstellen …"
 

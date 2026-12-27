@@ -70,8 +70,11 @@ saved by systemd-pstore at the next start, in `/var/lib/systemd/pstore`;
 ## Reporting a problem
 
     sudo xctl report
+    sudo xctl report --output /path/to/folder-or-file
 
-writes `/var/tmp/xeeonos-report-<date>.tar.zst`: versions, boot entries,
+writes `xeeonos-report-<date>.tar.zst` in the home folder of the user who
+asked (or where `--output` says; a folder gets the report inside it, an
+existing file is never overwritten): versions, boot entries,
 disks and their health (SMART), network, firewall, snapshots, failed
 services, hardware, kernel crashes and the logs of this boot and of the
 previous one. No passwords, keys or users' files. The file belongs to
