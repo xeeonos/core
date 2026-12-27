@@ -581,7 +581,7 @@ export const DockDash = GObject.registerClass({
             if (appIcon.urgent) {
                 ensureActorVisibleInScrollView(this._scrollView, item);
                 if (Docking.DockManager.settings.showDockUrgentNotify &&
-                    !appIcon.focused)
+                    !appIcon.focused && !this._underPointer(appIcon))
                     this._requireVisibility(appIcon);
             } else {
                 this._releaseVisibility(appIcon);
@@ -622,6 +622,24 @@ export const DockDash = GObject.registerClass({
                 this._urgentIcons.clear();
                 this.requiresVisibility = false;
             });
+    }
+
+    // XeeonOS: is the window under the pointer one of `appIcon`'s? Then the
+    // user is already at that app (a file just dropped on it makes it
+    // urgent): no need to bring the dock up for it.
+    _underPointer(appIcon) {
+        const [x, y] = global.get_pointer();
+        const workspace = global.workspace_manager.get_active_workspace();
+        const top = global.get_window_actors()
+            .map(a => a.get_meta_window())
+            .filter(w => w && !w.minimized && !w.is_override_redirect() &&
+                !w.is_skip_taskbar() && w.located_on_workspace(workspace) &&
+                w.showing_on_its_workspace())
+            .findLast(w => {
+                const r = w.get_frame_rect();
+                return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+            });
+        return !!top && appIcon.ownsWindow(top);
     }
 
     _releaseVisibility(appIcon) {
