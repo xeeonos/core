@@ -7,3 +7,9 @@ set -euo pipefail
 walls=$DESTDIR/usr/share/backgrounds/xeeonos
 mkdir -p "$walls"
 python3 "$SRCDIR/desktop/wallpaper/login.py" "$walls/xeeonos-login.png"
+
+# The first program of the live system, before systemd: it mounts the
+# compressed /usr (init/live-init.c, mkosi.conf.d/live/mkosi.finalize).
+mkdir -p "$DESTDIR/live"
+gcc -static -Os -s -Wall -Wextra -o "$DESTDIR/live/init" \
+    "$SRCDIR/mkosi.profiles/live/init/live-init.c"
