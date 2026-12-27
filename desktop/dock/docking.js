@@ -358,10 +358,6 @@ const DockedDash = GObject.registerClass({
             () => {
                 this._onMenuClosed();
             },
-        ], [
-            this.dash,
-            'notify::requires-visibility',
-            () => this.updateDashVisibility(),
         ]);
 
         if (!Main.overview.isDummy) {
@@ -731,13 +727,6 @@ const DockedDash = GObject.registerClass({
             this._updateBarrier.bind(this),
         ], [
             settings,
-            'changed::show-dock-urgent-notify',
-            () => {
-                this.dash.resetAppIcons();
-            },
-        ],
-        [
-            settings,
             'changed::height-fraction',
             () => this._resetPosition(),
 
@@ -839,7 +828,7 @@ const DockedDash = GObject.registerClass({
             this._removeAnimations();
             this._animateIn(settings.animationTime, 0);
         } else if (this.intellihideEnabled) {
-            if (!this.dash.requiresVisibility && this._intellihide.getOverlapStatus()) {
+            if (this._intellihide.getOverlapStatus()) {
                 this._ignoreHover = false;
                 // Do not hide if autohide is enabled and mouse is hover
                 if (!this._box.hover || !this.autohideEnabled)
@@ -852,7 +841,7 @@ const DockedDash = GObject.registerClass({
         } else if (this.autohideEnabled) {
             this._ignoreHover = false;
 
-            if (this._box.hover || this.dash.requiresVisibility)
+            if (this._box.hover)
                 this._animateIn(settings.animationTime, 0);
             else
                 this._animateOut(settings.animationTime, 0);
@@ -874,7 +863,7 @@ const DockedDash = GObject.registerClass({
         // Only the dock that hides for windows; not while it is held open.
         if (!this.intellihideEnabled || DockManager.settings.dockFixed ||
             DockManager.settings.manualhide || Main.overview.visible ||
-            this._menuOpened || this._box.hover || this.dash.requiresVisibility)
+            this._menuOpened || this._box.hover)
             return;
 
         // How far out the dock is on each workspace: 1 shown, 0 hidden.
@@ -952,7 +941,7 @@ const DockedDash = GObject.registerClass({
         if (!window || this._dragged || this._following || this._overview ||
             !this.intellihideEnabled || DockManager.settings.dockFixed ||
             DockManager.settings.manualhide || Main.overview.visible ||
-            this._menuOpened || this.dash.requiresVisibility)
+            this._menuOpened)
             return;
         // Another window keeps it hidden anyway.
         if (this._intellihide.overlapsOn(
@@ -1052,7 +1041,7 @@ const DockedDash = GObject.registerClass({
     // How far out the dock belongs on the desktop now: 1 shown, 0 hidden.
     _shownOnDesktop() {
         const {settings} = DockManager;
-        if (settings.dockFixed || this.dash.requiresVisibility || this._menuOpened ||
+        if (settings.dockFixed || this._menuOpened ||
             (this.autohideEnabled && this._box.hover))
             return 1;
         if (this.intellihideEnabled) {

@@ -36,7 +36,6 @@ import {
 // The app id of XeeonOS Desktop Icons (its .desktop file).
 const DESKTOP_ICONS_APP = 'io.github.xeeonos.DesktopIcons.desktop';
 const DASH_ANIMATION_TIME = Dash.DASH_ANIMATION_TIME ?? 200;
-const DASH_VISIBILITY_TIMEOUT = 3;
 
 const Labels = Object.freeze({
     SHOW_MOUNTS: Symbol('show-mounts'),
@@ -124,10 +123,6 @@ const baseIconSizes = [16, 22, 24, 32, 48, 64, 96, 128];
  */
 export const DockDash = GObject.registerClass({
     Properties: {
-        'requires-visibility': GObject.ParamSpec.boolean(
-            'requires-visibility', 'requires-visibility', 'requires-visibility',
-            GObject.ParamFlags.READWRITE,
-            false),
         'max-width': GObject.ParamSpec.int(
             'max-width', 'max-width', 'max-width',
             GObject.ParamFlags.READWRITE,
@@ -339,11 +334,6 @@ export const DockDash = GObject.registerClass({
 
     _onDestroy() {
         this.iconAnimator.destroy();
-
-        if (this._requiresVisibilityTimeout) {
-            GLib.source_remove(this._requiresVisibilityTimeout);
-            delete this._requiresVisibilityTimeout;
-        }
 
         if (this._ensureActorVisibilityTimeoutId) {
             GLib.source_remove(this._ensureActorVisibilityTimeoutId);
@@ -572,26 +562,14 @@ export const DockDash = GObject.registerClass({
             const {settings} = Docking.DockManager;
             if (appIcon.focused && settings.scrollToFocusedApplication)
                 ensureActorVisibleInScrollView(this._scrollView, item);
-            // XeeonOS: the app that asked for attention got it.
-            if (appIcon.focused)
-                this._releaseVisibility(appIcon);
         }, this);
 
+        // XeeonOS: an app that asks for attention shows it on its icon; the
+        // dock does not come up for it (hidden is hidden, Ivan).
         appIcon.connectObject('notify::urgent', () => {
-            if (appIcon.urgent) {
+            if (appIcon.urgent)
                 ensureActorVisibleInScrollView(this._scrollView, item);
-                const {settings} = Docking.DockManager;
-                // XeeonOS: a dock that hides for windows comes up only
-                // where it has room, never over a window for an app that
-                // asks for attention (the icon still shows it).
-                if (settings.showDockUrgentNotify && !appIcon.focused &&
-                    (settings.dockFixed || settings.manualhide || !settings.intellihide))
-                    this._requireVisibility(appIcon);
-            } else {
-                this._releaseVisibility(appIcon);
-            }
         }, this);
-        appIcon.connectObject('destroy', () => this._releaseVisibility(appIcon), this);
 
         // Override default AppIcon labelActor, now the
         // accessibleName is set at DashItemContainer.setLabelText
@@ -605,37 +583,6 @@ export const DockDash = GObject.registerClass({
         item.connectObject('notify::size', () => appIcon.updateIconGeometry(), appIcon);
 
         return item;
-    }
-
-    // The dock shown for an app that asks for attention (urgent): for
-    // DASH_VISIBILITY_TIMEOUT seconds, or (XeeonOS) until every app that
-    // asked has it, focused or no longer urgent, whichever comes first.
-    // Before, the dock stayed the whole time over the window the user had
-    // just clicked (a file dropped on an app makes it urgent).
-    _requireVisibility(appIcon) {
-        this._urgentIcons ??= new Set();
-        this._urgentIcons.add(appIcon);
-        this.requiresVisibility = true;
-
-        if (this._requiresVisibilityTimeout)
-            GLib.source_remove(this._requiresVisibilityTimeout);
-
-        this._requiresVisibilityTimeout = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT,
-            DASH_VISIBILITY_TIMEOUT, () => {
-                this._requiresVisibilityTimeout = 0;
-                this._urgentIcons.clear();
-                this.requiresVisibility = false;
-            });
-    }
-
-    _releaseVisibility(appIcon) {
-        if (!this._urgentIcons?.delete(appIcon) || this._urgentIcons.size)
-            return;
-        if (this._requiresVisibilityTimeout) {
-            GLib.source_remove(this._requiresVisibilityTimeout);
-            this._requiresVisibilityTimeout = 0;
-        }
-        this.requiresVisibility = false;
     }
 
     /**
