@@ -73,6 +73,8 @@ for name in "${names[@]}"; do
         --volume "$work:/work" --volume "$(realpath "$cache"):/cache" \
         "${MKEXT_IMAGE:-archlinux:base}" \
         /bin/bash /tools/mkext-install.sh "$snapshot" "$name"
+    # Technical tools keep no icon in the app grid (as in the system).
+    sudo "$tools/../hide-apps.sh" "$tree"
     release=$tree/usr/lib/extension-release.d/extension-release.$name
     sudo mkdir -p "$(dirname "$release")"
     if [[ $Default == yes ]]; then
