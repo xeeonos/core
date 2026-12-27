@@ -74,7 +74,11 @@ saved by systemd-pstore at the next start, in `/var/lib/systemd/pstore`;
 writes `/var/tmp/xeeonos-report-<date>.tar.zst`: versions, boot entries,
 disks and their health (SMART), network, firewall, snapshots, failed
 services, hardware, kernel crashes and the logs of this boot and of the
-previous one. No passwords, keys or users' files.
+previous one. No passwords, keys or users' files. The file belongs to
+the user who asked for it (through sudo or pkexec), readable only by them.
+In Settings (System > Startup & Recovery > Create a Report), after the
+administrator password the report is saved where the user chooses, and
+"Show in Files" opens its folder.
 Attach it to the [bug report](https://github.com/xeeonos/core/issues).
 
 ## Arch snapshot

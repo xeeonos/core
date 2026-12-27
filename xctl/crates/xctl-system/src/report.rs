@@ -4,9 +4,12 @@
 //! the previous one.
 //!
 //! Nothing secret is collected (no passwords, keys or users' files); the
-//! file is readable only by the administrator who asked for it.
+//! file is readable only by the administrator who asked for it: when xctl
+//! runs through pkexec (Settings) or sudo, the file is given to that user,
+//! so Settings can move it where they choose and show it in Files.
 
 use std::fs;
+use std::os::unix::fs::lchown;
 use std::path::Path;
 use std::process::Command;
 
@@ -103,6 +106,12 @@ pub fn run_report(args: &[String]) -> Result<()> {
     }
 
     let archive = base.join(format!("{name}.tar.zst"));
+    // /var/tmp is writable by everyone: never write through a file or link
+    // someone else put there.
+    if archive.symlink_metadata().is_ok() {
+        let _ = fs::remove_dir_all(&dir);
+        return Err(err(format!("{} already exists", archive.display())));
+    }
     let ok = Command::new("tar")
         .arg("--zstd")
         .arg("--create")
@@ -120,7 +129,19 @@ pub fn run_report(args: &[String]) -> Result<()> {
     }
     // Only the administrator can read it (the logs can be personal).
     let _ = Command::new("chmod").arg("600").arg(&archive).status();
+    if let Some(uid) = asking_user() {
+        let _ = lchown(&archive, Some(uid), None);
+    }
     println!("Report written to {}", archive.display());
     println!("Attach it to the bug report. (No passwords, keys or personal files are in it.)");
     Ok(())
+}
+
+/// The user who asked through pkexec or sudo, if not root: the report is
+/// theirs, so they can move it, attach it and open its folder.
+fn asking_user() -> Option<u32> {
+    ["PKEXEC_UID", "SUDO_UID"]
+        .iter()
+        .find_map(|var| std::env::var(var).ok()?.parse::<u32>().ok())
+        .filter(|&uid| uid != 0)
 }
