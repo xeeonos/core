@@ -25,8 +25,11 @@ done
 echo "live: erofs modules: $(tr '\n' ' ' <"$root/live/modules/order")"
 
 # The image. 1 MiB clusters: smaller (close to the old zstd -19 initrd),
-# still fast to read.
-mkfs.erofs -zlzma -C1048576 --quiet "$root/live/usr.erofs" "$root/usr"
+# still fast to read. --all-root: the build does not run as root, so the
+# files would keep the builder's user id (a set-user-id `mount` owned by it
+# then refuses to work); mkosi makes the initrd cpio the same way
+# (--owner=0:0).
+mkfs.erofs -zlzma -C1048576 --all-root --quiet "$root/live/usr.erofs" "$root/usr"
 echo "live: /usr packed into $(du -h "$root/live/usr.erofs" | cut -f1)"
 
 # /usr in the initrd: only what mkosi still reads to make the UKI (the
