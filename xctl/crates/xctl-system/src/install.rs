@@ -898,8 +898,12 @@ fn partition_of_type(disk: &str, kind: &str) -> Result<String> {
 /// systemd-boot (also as the fallback loader EFI/BOOT/BOOTX64.EFI, so the
 /// disk starts even without a firmware boot entry) and the kernel, into the
 /// boot partition if there is one, else into the ESP. systemd-boot also
-/// shows the other systems it finds (e.g. Windows).
+/// shows the other systems it finds (e.g. Windows). A fallback loader of
+/// another system (Windows, GRUB...) is put back after bootctl: XeeonOS
+/// then starts from its firmware boot entry, which bootctl creates.
 fn install_boot(esp: &Path, boot: Option<&Path>, p: &Payload) -> Result<()> {
+    let fallback = esp.join("EFI/BOOT/BOOTX64.EFI");
+    let other_fallback = fs::read(&fallback).ok().filter(|d| !is_systemd_boot(d));
     let mut args = vec![
         "install".to_string(),
         format!("--esp-path={}", esp.display()),
@@ -909,11 +913,21 @@ fn install_boot(esp: &Path, boot: Option<&Path>, p: &Payload) -> Result<()> {
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     run("bootctl", &args)?;
+    if let Some(data) = other_fallback {
+        fs::write(&fallback, data)?;
+        fs::File::open(&fallback)?.sync_all()?;
+    }
     let linux = boot.unwrap_or(esp).join("EFI/Linux");
     fs::create_dir_all(&linux)?;
     fs::copy(&p.uki, linux.join(format!("xeeonos_{}.efi", p.version)))?;
     fs::File::open(&linux)?.sync_all()?;
     Ok(())
+}
+
+/// Whether an EFI program is systemd-boot (it carries its LoaderInfo).
+fn is_systemd_boot(data: &[u8]) -> bool {
+    let mark = b"#### LoaderInfo: systemd-boot";
+    data.windows(mark.len()).any(|w| w == mark)
 }
 
 /// The boot menu and Secure Boot (docs/boot-menu.md, docs/secure-boot.md).
@@ -1009,6 +1023,15 @@ fn installer_allowed() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn systemd_boot_or_not() {
+        assert!(is_systemd_boot(
+            b"MZ...#### LoaderInfo: systemd-boot 259.1-1-arch ####..."
+        ));
+        assert!(!is_systemd_boot(b"MZ...Windows Boot Manager..."));
+        assert!(!is_systemd_boot(b""));
+    }
 
     #[test]
     fn installed_files() {

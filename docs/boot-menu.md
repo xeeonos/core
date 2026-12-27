@@ -30,7 +30,13 @@ too, so that systemd-boot can fall back to it.
 `loader/loader.conf` on the EFI System Partition belongs to XeeonOS. The
 installer writes it, and at every start `xeeonos-boot-menu.service`
 (`xctl boot-menu --sync`) writes it again if it is not what it should be, so
-a change made by hand, or by another tool, is undone.
+a change made by hand, or by another tool, is undone. XeeonOS owns
+`timeout`, `editor`, `secure-boot-enroll` and `default` (XeeonOS starts by
+default, for its first start and for the return to the previous version).
+Any other setting already there, for example written by another Linux that
+shares systemd-boot on the same partition (`console-mode`, `auto-entries`...),
+is kept below XeeonOS's lines, under the comment
+`# Settings of another system on this partition, kept:`.
 
 ```text
 # XeeonOS boot menu. Written by xctl: change it with `sudo xctl boot-menu --set-timeout`

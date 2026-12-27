@@ -162,7 +162,9 @@ reinstalling there would erase the disk the system is running from.
    partition UUIDs from the file names (the kernel finds its `/usr` by them).
 3. Decompresses `/usr` and its hash tree onto their partitions.
 4. Installs systemd-boot (`bootctl install`, which also adds the firmware boot
-   entry and the fallback loader `EFI/BOOT/BOOTX64.EFI`) and the kernel.
+   entry and the fallback loader `EFI/BOOT/BOOTX64.EFI`) and the kernel. A
+   fallback loader of another system (Windows, GRUB...) is put back
+   afterwards: XeeonOS then starts from its firmware boot entry.
 
 Slot B and the data partition are created by the installed system at its
 first boot, from its own `/usr/lib/repart.d`, exactly as when it starts from
