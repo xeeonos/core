@@ -60,9 +60,14 @@ open)
         who=$(assignee)
         assign=()
         [[ -n $who ]] && assign=(-f "assignees[]=$who")
-        number=$(gh api "repos/$repo/issues" -f title="$title" \
-            -F body=@"$body.full" -f "labels[]=$label" "${assign[@]}" \
-            --jq .number)
+        # On a refusal, GitHub's reason in the log (gh says only "Validation
+        # Failed").
+        if ! reply=$(gh api "repos/$repo/issues" -f title="$title" \
+            -F body=@"$body.full" -f "labels[]=$label" "${assign[@]}" 2>&1); then
+            echo "cannot open the issue \"$title\": $reply" >&2
+            exit 1
+        fi
+        number=$(jq -r .number <<< "$reply")
     fi
     echo "$number"
     ;;

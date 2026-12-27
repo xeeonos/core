@@ -139,6 +139,8 @@ jobs:
           fi
           echo "PROBLEM=$(( status == 10 ))" >> "$GITHUB_ENV"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          # Also in the log, readable without the run's page.
+          cat "$RUNNER_TEMP/report.md"
 
       - name: Open the issues of the problems
         if: env.STOP != '1' && env.PROBLEM == '1'
