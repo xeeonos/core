@@ -312,32 +312,52 @@ fn work_page(
         .await;
         pulse.remove();
         ctx.set_busy(false);
-        if ok {
+        // A reinstall that found nothing to install (already the newest
+        // version, or its extensions not published yet): no "Done, restart".
+        let nothing = if ok && tag == "reinstall" {
+            match std::fs::read_to_string(STATUS)
+                .map(|t| ui::parse_status(&t).phase)
+                .as_deref()
+            {
+                Ok("up-to-date") => Some(tr("This is already the newest version of XeeonOS.")),
+                Ok("waiting") => Some(tr(
+                    "The extensions turned on here are not ready for the newest version yet. Try again later.",
+                )),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if ok && nothing.is_none() {
             ctx.closing.set(ui::Closing::Finished);
         }
         let status = adw::StatusPage::builder()
-            .icon_name(if ok {
-                "object-select-symbolic"
-            } else {
+            .icon_name(if !ok {
                 "dialog-error-symbolic"
-            })
-            .title(if ok {
-                tr("Done")
+            } else if nothing.is_some() {
+                "dialog-information-symbolic"
             } else {
+                "object-select-symbolic"
+            })
+            .title(if !ok {
                 tr("It did not work")
+            } else if nothing.is_some() {
+                tr("Nothing to Install")
+            } else {
+                tr("Done")
             })
             .description(
-                glib::markup_escape_text(&if ok {
-                    done_text
-                } else {
+                glib::markup_escape_text(&if !ok {
                     ui::xctl_error(&errors)
+                } else {
+                    nothing.clone().unwrap_or(done_text)
                 })
                 .as_str(),
             )
             .build();
         let buttons = gtk::Box::new(gtk::Orientation::Vertical, 12);
         buttons.set_halign(gtk::Align::Center);
-        if ok && restart {
+        if ok && restart && nothing.is_none() {
             let r = ui::next_button(&tr("Restart"));
             r.add_css_class("pill");
             r.connect_clicked(|_| ui::power("reboot"));

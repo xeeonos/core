@@ -277,6 +277,12 @@ fn has_recovery_word(cmdline: &str) -> bool {
 
 /// `xctl rollback`
 pub fn rollback(args: &[String]) -> Result<()> {
+    rollback_done(args).map(|_| ())
+}
+
+/// `xctl rollback`, saying whether it went back: false when the answer to
+/// "Go back to the previous version?" was No (nothing changed).
+pub fn rollback_done(args: &[String]) -> Result<bool> {
     let mut yes = false;
     for arg in args {
         match arg.as_str() {
@@ -331,7 +337,7 @@ pub fn rollback(args: &[String]) -> Result<()> {
         );
         if !crate::ui::yes_no(&tr("Rollback"), &question, true)? {
             println!("Nothing changed.");
-            return Ok(());
+            return Ok(false);
         }
     }
 
@@ -347,7 +353,7 @@ pub fn rollback(args: &[String]) -> Result<()> {
     clear_preferred()?;
 
     println!("XeeonOS {current_name} is disabled. Restart to go back to XeeonOS {target_name}.");
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(test)]

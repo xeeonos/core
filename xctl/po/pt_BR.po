@@ -533,6 +533,12 @@ msgstr "Todos os dados serão apagados na reinicialização."
 msgid "Restart"
 msgstr "Reiniciar"
 
+msgid "Done. Restart now to start the previous version?"
+msgstr "Concluído. Reiniciar agora para usar a versão anterior?"
+
+msgid "Nothing was installed: this is already the newest version of XeeonOS."
+msgstr "Nada foi instalado: esta já é a versão mais recente do XeeonOS."
+
 msgid "Done. Restart now to start the new version?"
 msgstr "Concluído. Reiniciar agora para usar a nova versão?"
 

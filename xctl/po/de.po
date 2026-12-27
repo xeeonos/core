@@ -541,6 +541,12 @@ msgstr "Alle Daten werden beim Neustart gelöscht."
 msgid "Restart"
 msgstr "Neu starten"
 
+msgid "Done. Restart now to start the previous version?"
+msgstr "Fertig. Jetzt neu starten, um die vorherige Version zu verwenden?"
+
+msgid "Nothing was installed: this is already the newest version of XeeonOS."
+msgstr "Nichts wurde installiert: Dies ist bereits die neueste Version von XeeonOS."
+
 msgid "Done. Restart now to start the new version?"
 msgstr "Fertig. Jetzt neu starten, um die neue Version zu verwenden?"
 

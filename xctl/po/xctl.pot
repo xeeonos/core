@@ -38,6 +38,9 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
+msgid "Extensions that need it"
+msgstr ""
+
 msgid "Special extension"
 msgstr ""
 
@@ -374,10 +377,19 @@ msgstr ""
 msgid "Wrong password. Try again."
 msgstr ""
 
+msgid "Done. Restart now to start the previous version?"
+msgstr ""
+
 msgid "Reinstall XeeonOS"
 msgstr ""
 
 msgid "The system files of this version are sealed and intact.\n\nDownload the newest version of XeeonOS and install it? Users, files and settings stay. This needs the network."
+msgstr ""
+
+msgid "Nothing was installed: this is already the newest version of XeeonOS."
+msgstr ""
+
+msgid "Done. Restart now to start the new version?"
 msgstr ""
 
 msgid "Shell"
@@ -399,9 +411,6 @@ msgid "All data will be erased at the restart."
 msgstr ""
 
 msgid "Restart"
-msgstr ""
-
-msgid "Done. Restart now to start the new version?"
 msgstr ""
 
 msgid "Other..."
