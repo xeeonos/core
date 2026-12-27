@@ -2110,6 +2110,11 @@ class WindowGlass extends Clutter.Actor {
         this._wall = new St.Widget({reactive: false});
         this.add_child(this._wall);
         actor.insert_child_below(this, null);
+        this._actor = actor;
+        this._blended = false;
+        // A surface GNOME adds later (a new buffer kind, a subsurface)
+        // blends too.
+        actor.connectObject('child-added', () => this._blend(this._blended, true), this);
         this._shape = this._wallKey = '';
         win.connectObject(
             'position-changed', () => this._sync(),
@@ -2128,6 +2133,7 @@ class WindowGlass extends Clutter.Actor {
         this.connect('destroy', () => {
             this.gone = true;
             win.disconnectObject(this);
+            actor.disconnectObject(this);
         });
         this._sync();
     }
@@ -2168,6 +2174,7 @@ class WindowGlass extends Clutter.Actor {
         // No sidebar shown (Image Viewer with its properties hidden): the
         // window is opaque, nothing to draw.
         this.visible = sw > 0;
+        this._blend(sw > 0);
         if (sw <= 0) {
             this._kindLog('nothing');
             return;
@@ -2207,6 +2214,36 @@ class WindowGlass extends Clutter.Actor {
             this._wall.set_size(ww, wh);
         }
         this._wall.set_position(at.left - frame.x - sx, at.top - frame.y - sy);
+    }
+
+    // The window's surfaces at opacity 254 (of 255) while the glass shows,
+    // so that GNOME blends all of them. GTK 4 tells GNOME which part of
+    // the window is opaque (the largest opaque rectangle it draws: the
+    // content, a list, a view), and GNOME draws that part without
+    // blending. At a fractional scale (125%, 150%, 175%) its edges fall
+    // inside a screen pixel, half window and half clear glass or desktop:
+    // drawn without blending, that pixel came out as a dark line beside
+    // the sidebar and down the window's right edge below the title bar,
+    // a step one pixel wider than the title bar (27.0-1T, Ivan's ThinkPad
+    // at 1080p 125%, Resources). Below one level of colour, nothing shows
+    // through; the window is blended as every clear window already is.
+    _blend(on, again = false) {
+        if (on === this._blended && !again)
+            return;
+        if (on !== this._blended)
+            console.log(`XeeonOS Shell: window glass ${on ? 'blends' : 'no longer blends'} ${windowAppId(this._win)}`);
+        this._blended = on;
+        for (const child of this._actor.get_children()) {
+            if (child !== this)
+                child.opacity = on ? 254 : 255;
+        }
+    }
+
+    // The glass goes but the window stays (glass turned off, application
+    // left out): the window as GNOME draws it.
+    unblend() {
+        if (!this.gone && !this.closing)
+            this._blend(false);
     }
 
     _kindLog(kind) {
@@ -2339,8 +2376,10 @@ class WindowGlasses {
     _remove(win) {
         const glass = this._glasses.get(win);
         this._glasses.delete(win);
-        if (glass && !glass.gone)
+        if (glass && !glass.gone) {
+            glass.unblend();
             glass.destroy();
+        }
     }
 
     wallpaperChanged() {
