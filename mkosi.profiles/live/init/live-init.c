@@ -142,7 +142,12 @@ static int loop_open(const char *file, char *dev, size_t size) {
     struct loop_config config = {0};
     config.fd = (uint32_t)back;
     config.block_size = 4096;
-    config.info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR;
+    // No LO_FLAGS_AUTOCLEAR: it would free the device at the close() below,
+    // before dm-verity or mount opens it.
+    config.info.lo_flags = LO_FLAGS_READ_ONLY;
+    // 512-byte sectors: without a size, newer kernels take the page size of
+    // the file system below, and ISO 9660 (2 KiB blocks) cannot be mounted.
+    config.block_size = 512;
     int r = ioctl(loop, LOOP_CONFIGURE, &config);
     if (r != 0) {
         // A block size the file system below does not take: the default.
@@ -150,7 +155,6 @@ static int loop_open(const char *file, char *dev, size_t size) {
         r = ioctl(loop, LOOP_CONFIGURE, &config);
     }
     close(back);
-    // The loop device stays: AUTOCLEAR frees it once nothing uses it.
     close(loop);
     return r;
 }
@@ -168,6 +172,15 @@ static int medium_matches(void) {
     snprintf(ours, sizeof ours, "%s", line);
     line = read_line(MEDIUM "/live/usr.verity");
     return line && strcmp(line, ours) == 0;
+}
+
+// Free a loop device that is not used after all.
+static void loop_close(const char *dev) {
+    int fd = open(dev, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        ioctl(fd, LOOP_CLR_FD, 0);
+        close(fd);
+    }
 }
 
 // Mount `dev` read-only on `dir` with the first file system type that works.
@@ -207,14 +220,18 @@ static int find_iso(const char *dir, int depth, const char *dev) {
             if (pass == 0 && S_ISREG(st.st_mode) && len > 4 &&
                 strcasecmp(name + len - 4, ".iso") == 0 && iso_label_is(path, LABEL)) {
                 char loopdev[64];
-                if (loop_open(path, loopdev, sizeof loopdev) == 0 &&
-                    mount_ro(loopdev, MEDIUM, ISO_TYPES) == 0) {
-                    if (medium_matches()) {
-                        say("medium: %s on %s", path + strlen(HOST), dev);
-                        ok = 1;
-                    } else {
-                        umount(MEDIUM);
-                    }
+                if (loop_open(path, loopdev, sizeof loopdev) != 0) {
+                    say("cannot open %s: %m", path);
+                } else if (mount_ro(loopdev, MEDIUM, ISO_TYPES) != 0) {
+                    say("cannot mount %s: %m", path);
+                    loop_close(loopdev);
+                } else if (medium_matches()) {
+                    say("medium: %s on %s", path + strlen(HOST), dev);
+                    ok = 1;
+                } else {
+                    say("%s is another version of XeeonOS", path + strlen(HOST));
+                    umount(MEDIUM);
+                    loop_close(loopdev);
                 }
             } else if (pass == 1 && S_ISDIR(st.st_mode) && depth > 0) {
                 ok = find_iso(path, depth - 1, dev);
@@ -360,7 +377,8 @@ static int verity(const char *loopdev, char *dev, size_t size) {
     unlink(dev);
     return mknod(dev, S_IFBLK | 0400, number);
 fail:
-    say("dm-verity: %m");
+    say("dm-verity: %m (%llu data blocks, hash from block %llu, on %s)", blocks, hash_start,
+        loopdev);
     close(ctl);
     return -1;
 }

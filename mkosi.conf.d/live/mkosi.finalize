@@ -50,7 +50,7 @@ echo "live: modules: $(tr '\n' ' ' <"$root/live/modules/order")"
 mkfs.erofs -zlzma -C1048576 --all-root --quiet "$image" "$root/usr"
 size=$(stat -c %s "$image")
 # dm-verity, 4 KiB blocks, the hash tree after the data in the same file.
-out=$(veritysetup format --data-block-size=4096 --hash-block-size=4096 \
+out=$(veritysetup format --no-superblock --data-block-size=4096 --hash-block-size=4096 \
     --hash-offset="$size" "$image" "$image")
 hash=$(awk '/^Root hash:/ {print $3}' <<<"$out")
 salt=$(awk '/^Salt:/ {print $2}' <<<"$out")
