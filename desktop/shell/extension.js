@@ -256,6 +256,7 @@ class SmallWallpaper {
         this._cacheDir = cacheDir;
         this._onChanged = onChanged;
         this.path = null;        // the small PNG
+        this.dark = false;       // the dark style (also the window glass's colours)
         this.pixbuf = null;
         this.width = this.height = 0; // size of the real wallpaper
         this._background = new Gio.Settings({schema_id: 'org.gnome.desktop.background'});
@@ -280,6 +281,7 @@ class SmallWallpaper {
     _reload() {
         this.path = null;
         this.pixbuf = null;
+        this.dark = this._interface.get_string('color-scheme') === 'prefer-dark';
         const source = this._source();
         if (source && GLib.file_test(source, GLib.FileTest.EXISTS)) {
             try {
@@ -2110,6 +2112,10 @@ class WindowGlass extends Clutter.Actor {
         this._wall = new St.Widget({reactive: false});
         this.add_child(this._wall);
         actor.insert_child_below(this, null);
+        // The edge (see _syncEdges): its own actor beside the glass, which
+        // is clipped to the sidebar.
+        this._edges = new Clutter.Actor({name: 'xeeonosWindowEdge', reactive: false});
+        actor.insert_child_below(this._edges, null);
         this._actor = actor;
         this._blended = false;
         // A surface GNOME gives the window later blends too: GNOME sets
@@ -2188,7 +2194,9 @@ class WindowGlass extends Clutter.Actor {
         // window is opaque, nothing to draw.
         this.visible = sw > 0;
         // Only at a fractional scale, and not full screen (see _blend).
-        this._blend(sw > 0 && scale % 1 !== 0 && !win.fullscreen);
+        const fractional = sw > 0 && scale % 1 !== 0 && !win.fullscreen;
+        this._blend(fractional);
+        this._syncEdges(fractional, frame, buffer, scale, radius, sx, sw, sy);
         if (sw <= 0) {
             this._kindLog('nothing');
             return;
@@ -2253,7 +2261,7 @@ class WindowGlass extends Clutter.Actor {
             console.log(`XeeonOS Shell: window glass ${on ? 'blends' : 'no longer blends'} ${windowAppId(this._win)}`);
         this._blended = on;
         for (const child of this._actor.get_children()) {
-            if (child !== this)
+            if (child !== this && child !== this._edges)
                 child.opacity = on ? 254 : 255;
         }
     }
@@ -2261,8 +2269,108 @@ class WindowGlass extends Clutter.Actor {
     // The glass goes but the window stays (glass turned off, application
     // left out): the window as GNOME draws it.
     unblend() {
-        if (!this.gone && !this.closing)
+        if (!this.gone && !this.closing) {
             this._blend(false);
+            this._edges.destroy();
+        }
+    }
+
+    // The window's outermost screen pixels, behind it, in the window's own
+    // colour. At a fractional scale the window's edge falls inside a
+    // screen pixel, and GTK draws every layer of the window (background,
+    // content, list, title bar) into that pixel by the share it covers:
+    // where more layers lie one on another (a list on the content) the
+    // pixel comes out darker than where fewer do (the title bar), a step
+    // one pixel wide down the edge (Ivan's ThinkPad, Files' Trash, at
+    // 125%; plain GNOME windows have it too, fainter on their opaque
+    // background). With the window's colour behind that pixel, all of it
+    // looks like the window, whatever GTK put in it. A strip per side,
+    // between the rounded corners (Clutter draws them on whole screen
+    // pixels: their edges are); under the sidebar the strip is the glass
+    // as it looks through the sidebar (the blurred wallpaper under the
+    // sidebar's 85% veil): in the sidebar's plain colour it was a light
+    // line beside a sidebar over a dark wallpaper.
+    _syncEdges(on, frame, buffer, scale, radius, sx, sw, sy) {
+        const edges = this._edges;
+        const monitor = Main.layoutManager.monitors[this._win.get_monitor()] ?? Main.layoutManager.primaryMonitor;
+        const at = on ? this._wallpaper.placement(monitor) : null;
+        const key = on ? `${frame.x},${frame.y} ${frame.width}x${frame.height} ${buffer.x},${buffer.y} ${scale} ${radius} ${sx} ${sw} ${sy} ${this._wallpaper.dark} ${this._wallpaper.path} ${at?.left},${at?.top},${at?.pixel}` : 'off';
+        if (key === this._edgeKey)
+            return;
+        this._edgeKey = key;
+        edges.destroy_all_children();
+        if (!on)
+            return;
+        const dark = this._wallpaper.dark;
+        const windowColor = dark ? '#1e1e21' : '#fafafa'; // xeeonos.css
+        const veil = dark ? 'rgba(35, 35, 38, 0.85)' : 'rgba(240, 240, 241, 0.85)';
+        const file = at && this._wallpaper.path ? Gio.File.new_for_path(this._wallpaper.path).get_uri() : null;
+        // A screen-pixel span [from, to) along one axis, in the window
+        // actor's pixels (the buffer's origin).
+        const pixel = (edge, origin) => {
+            const p = Math.floor(edge * scale);
+            return p === edge * scale ? null : [p / scale - origin, 1 / scale];
+        };
+        const strip = (x, y, w, h, color) => {
+            if (w > 0 && h > 0) {
+                edges.add_child(new St.Widget({
+                    style: `background-color: ${color};`, x, y, width: w, height: h,
+                }));
+            }
+        };
+        // Under the sidebar: the wallpaper as the glass shows it (or
+        // GNOME's background colour, as the glass), under the veil.
+        const glassStrip = (x, y, w, h) => {
+            if (w <= 0 || h <= 0)
+                return;
+            const piece = new St.Widget({x, y, width: w, height: h, clip_to_allocation: true});
+            const wall = new St.Widget();
+            if (file) {
+                wall.set_style(`background-image: url("${file}"); background-size: cover;`);
+                wall.set_size(at.pixel * this._wallpaper.pixbuf.get_width(),
+                    at.pixel * this._wallpaper.pixbuf.get_height());
+                wall.set_position(at.left - buffer.x - x, at.top - buffer.y - y);
+            } else {
+                wall.set_style('background-color: #222226;');
+                wall.set_size(w, h);
+            }
+            piece.add_child(wall);
+            piece.add_child(new St.Widget({style: `background-color: ${veil};`, width: w, height: h}));
+            edges.add_child(piece);
+        };
+        const left = frame.x - buffer.x, top = frame.y - buffer.y;
+        const r = Math.ceil(radius);
+        // Left and right: the glass below the sidebar's top, on its side.
+        for (const edge of [frame.x, frame.x + frame.width]) {
+            const px = pixel(edge, buffer.x);
+            if (!px)
+                continue;
+            const glass = edge === frame.x ? sx === 0 : sx + sw === frame.width;
+            const y0 = top + r, y1 = top + frame.height - r, ys = top + sy;
+            if (glass) {
+                strip(px[0], y0, px[1], Math.min(ys, y1) - y0, windowColor);
+                glassStrip(px[0], Math.max(ys, y0), px[1], y1 - Math.max(ys, y0));
+            } else {
+                strip(px[0], y0, px[1], y1 - y0, windowColor);
+            }
+        }
+        // Top and bottom: the glass under the sidebar (the top only when
+        // the sidebar reaches it).
+        for (const edge of [frame.y, frame.y + frame.height]) {
+            const px = pixel(edge, buffer.y);
+            if (!px)
+                continue;
+            const x0 = left + r, x1 = left + frame.width - r;
+            const g0 = Math.max(x0, left + sx), g1 = Math.min(x1, left + sx + sw);
+            const glass = edge !== frame.y || sy === 0;
+            if (!glass || g1 <= g0) {
+                strip(x0, px[0], x1 - x0, px[1], windowColor);
+                continue;
+            }
+            strip(x0, px[0], g0 - x0, px[1], windowColor);
+            glassStrip(g0, px[0], g1 - g0, px[1]);
+            strip(g1, px[0], x1 - g1, px[1], windowColor);
+        }
     }
 
     _kindLog(kind) {
