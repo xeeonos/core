@@ -544,6 +544,7 @@ static void
 fill (Extensions *x, Listing *listing, gboolean looking)
 {
     g_autofree char *title = NULL;
+    g_autofree char *readable = NULL;
     const char *desc;
 
     xe_clear_group (x->installed);
@@ -554,7 +555,9 @@ fill (Extensions *x, Listing *listing, gboolean looking)
     listing->pending = x->pending;
     x->rows = g_ptr_array_new_with_free_func (g_free);
 
-    title = g_strdup_printf (XE_("Available for XeeonOS %s"), listing->version ? listing->version : "");
+    /* The name people read (27 (testing build)), not the technical one. */
+    readable = xe_version_display (listing->version);
+    title = g_strdup_printf (XE_("Available for XeeonOS %s"), readable);
     adw_preferences_group_set_title (x->available, title);
     gtk_widget_set_visible (x->looking, looking);
     if (looking)
