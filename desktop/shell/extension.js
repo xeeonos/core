@@ -2004,34 +2004,32 @@ class OverviewGlass {
     }
 }
 
-// --- Window sidebars: the blurred wallpaper behind the window ---------------
+// --- Window sidebars: GNOME's own blur behind them -------------------------
 
-// The glass module (desktop/glass, in every libadwaita application) marks
-// a window that shows a sidebar next to its content; the application's
-// xeeonos.css then makes that window's background clear, its content
-// opaque and the sidebar a veil (85%). What shows through is drawn here:
-// behind every window of those applications, inside the window's frame
-// and its rounded corners, the 64-pixel copy of the wallpaper stretched
-// (the same blur as the dock), placed where the window is on its monitor.
-// Only under the sidebar: the module writes where it ends
-// (~/.config/xeeonos/glass/sidebar/<app id>; in a GTK 3 window also where
-// it begins, under the title bar, and whether the window's bottom corners
-// are round), and the opaque content has nothing drawn behind it (before
-// 27.1 the glass filled the whole window, work for the GPU on every frame
-// the window changed). Until the module has said it, the whole window. Opaque windows hide it. It is a child of
-// the window's own actor, below
-// the window, so it moves with it and is part of every copy GNOME makes
-// of the window (overview, switching workspace) without anything to do.
+// The glass module (desktop/glass, in every libadwaita application with
+// GTK 4.24 or newer) marks a window that shows a sidebar next to its
+// content; the application's xeeonos.css then makes that window's
+// background clear, its content opaque and the sidebar a veil (85%) that
+// asks GTK for a backdrop blur. GTK hands that to GNOME Shell (Wayland
+// protocol ext-background-effect-v1, GNOME 51), which blurs, live, what is
+// behind the sidebar alone: the wallpaper or other windows. Nothing is
+// drawn here: only how strong GNOME's blur is (one value for every window,
+// GNOME's own is 24 pixels): as soft as the dock's wallpaper, so that
+// over the wallpaper it looks like the glass of XeeonOS 26.12 (27.0: a
+// trace of the desktop came through the content where the Shell drew the
+// glass, Ivan's Settings in the dark theme).
 //
 // The applications come from ~/.config/xeeonos/glass/seen (one file per
-// application that showed a sidebar, written by the module); what the
-// module may do comes from glass.conf, written here from the settings.
+// application that showed a sidebar, written by the module, listed by
+// Settings); what the module may do comes from glass.conf, written here
+// from the settings.
 const GLASS_DIR = GLib.build_filenamev([GLib.get_home_dir(), '.config', 'xeeonos', 'glass']);
-const WINDOW_RADIUS = 15; // libadwaita's --window-radius
+const SIDEBAR_BLUR = [60, 1.25, 0.015]; // radius, saturation, noise
+const GNOME_BLUR = [24, 1.25, 0.015];   // Mutter 51's own
 
 // `start` and `span`: where the texture lies in the glass's pixels (see
 // offscreenSpan); `origin` and `box`: the window's frame in the glass's
-// pixels (the glass covers only the sidebar's strip of it).
+// pixels (also the veil of the overview's lifted window picture).
 const WINDOW_DECLARATIONS = `
 uniform vec2 start;
 uniform vec2 span;
@@ -2077,457 +2075,16 @@ function offscreenSpan(length) {
     return [start, end - start];
 }
 
-// The strip of a window `width` pixels wide (its frame) that its sidebar
-// covers, from what the module wrote: [x, width] ([0, 0]: no window of
-// the application shows its sidebar now). The module measured one
-// window of the application, maybe at another size; in a wider window the
-// sidebar may have grown, never by more than the window (glass under a
-// piece of the content costs a little, a missing piece would show
-// through).
-function sidebarStrip(sidebar, width) {
-    if (sidebar?.none)
-        return [0, 0];
-    if (!sidebar || sidebar.edge <= 0)
-        return [0, width];
-    const grown = Math.max(0, width - sidebar.width);
-    if (sidebar.end) {
-        const x = Math.max(0, Math.floor(width - (sidebar.width - sidebar.edge) - grown));
-        return [x, width - x];
-    }
-    return [0, Math.min(width, Math.ceil(sidebar.edge + grown))];
-}
-
-// The application id of a window, as the module writes it: the Flatpak id
-// or the GApplication id (Wayland's app id).
-function windowAppId(win) {
-    return win.get_sandboxed_app_id?.() || win.get_gtk_application_id?.() || win.get_wm_class() || '';
-}
-
-const WindowGlass = GObject.registerClass(
-class WindowGlass extends Clutter.Actor {
-    constructor(wallpaper, win, actor, sidebars) {
-        super({name: 'xeeonosWindowGlass', reactive: false, clip_to_allocation: true});
-        this._wallpaper = wallpaper;
-        this._win = win;
-        this._sidebars = sidebars;
-        this._mask = new WindowMask();
-        this.add_effect(this._mask);
-        this._wall = new St.Widget({reactive: false});
-        this.add_child(this._wall);
-        actor.insert_child_below(this, null);
-        // The edge (see _syncEdges): its own actor beside the glass, which
-        // is clipped to the sidebar.
-        this._edges = new Clutter.Actor({name: 'xeeonosWindowEdge', reactive: false});
-        actor.insert_child_below(this._edges, null);
-        this._actor = actor;
-        this._blended = false;
-        // A surface GNOME gives the window later blends too: GNOME sets
-        // its opacity (to the window's, 255) right after adding it, so
-        // again just before the next frame.
-        actor.connectObject('child-added', () => {
-            if (this._laterId)
-                return;
-            this._laterId = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
-                this._laterId = 0;
-                if (!this.gone)
-                    this._blend(this._blended, true);
-                return GLib.SOURCE_REMOVE;
-            });
-        }, this);
-        this._shape = this._wallKey = '';
-        win.connectObject(
-            'position-changed', () => this._sync(),
-            'size-changed', () => this._sync(),
-            'notify::fullscreen', () => this._sync(),
-            // A closing window: its actor (and we in it) stays for GNOME's
-            // close animation, but the window has no monitor any more, and
-            // asking for its work area then aborts the whole shell (26.12
-            // testing.481: Files closed on its Trash, the module wrote the
-            // sidebar file, and the glass of the closing window answered).
-            // The glass stays as it is until the actor goes.
-            'unmanaging', () => this._close(),
-            'unmanaged', () => this._close(),
-            this);
-        // Also when the window's actor goes, taking us with it.
-        this.connect('destroy', () => {
-            this.gone = true;
-            win.disconnectObject(this);
-            actor.disconnectObject(this);
-            if (this._laterId)
-                global.compositor.get_laters().remove(this._laterId);
-            this._laterId = 0;
-        });
-        this._sync();
+class SidebarBlur {
+    constructor() {
+        global.compositor.set_background_blur_params(...SIDEBAR_BLUR);
+        console.log(`XeeonOS Shell: window sidebars blurred by GNOME (radius ${SIDEBAR_BLUR[0]})`);
     }
 
-    _close() {
-        if (this.closing)
-            return;
-        this.closing = true;
-        this._win.disconnectObject(this);
-        console.log(`XeeonOS Shell: window glass of ${windowAppId(this._win)} closing`);
-    }
-
-    _sync() {
-        const win = this._win;
-        // Not for a closing window, nor one without a monitor (mutter
-        // asserts on its work area, and has no scale for monitor -1).
-        if (this.gone || this.closing || win.get_monitor() < 0)
-            return;
-        const frame = win.get_frame_rect();
-        const buffer = win.get_buffer_rect();
-        if (frame.width <= 0 || frame.height <= 0)
-            return;
-        const f = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        // Square corners when the window fills the height of the work area
-        // (maximized, tiled to one side) or the screen.
-        const area = win.get_work_area_current_monitor();
-        const square = win.fullscreen || frame.height >= area.height;
-        const sidebar = this._sidebars.get(windowAppId(win));
-        const radius = square ? 0 : (sidebar?.radius ?? WINDOW_RADIUS) * f;
-        // At a fractional scale GTK's outermost device pixel is only partly
-        // drawn (the window's edge falls inside it): the glass stays one
-        // device pixel inside the frame there, its corners concentric.
-        const scale = global.display.get_monitor_scale(win.get_monitor());
-        const inset = scale % 1 ? 1 / scale : 0;
-        // The frame is in the stage's logical pixels, as GTK's sizes.
-        const [sx, sw] = sidebarStrip(sidebar, frame.width);
-        const sy = Math.min(sidebar?.top ?? 0, frame.height - 1);
-        // No sidebar shown (Image Viewer with its properties hidden): the
-        // window is opaque, nothing to draw.
-        this.visible = sw > 0;
-        // Only at a fractional scale, and not full screen (see _blend).
-        const fractional = sw > 0 && scale % 1 !== 0 && !win.fullscreen;
-        this._blend(fractional);
-        this._syncEdges(fractional, frame, buffer, scale, radius, sx, sw, sy);
-        if (sw <= 0) {
-            this._kindLog('nothing');
-            return;
-        }
-        this.set_position(frame.x - buffer.x + sx, frame.y - buffer.y + sy);
-        this.set_size(sw, frame.height - sy);
-        const shape = `${sx} ${sw} ${sy} ${frame.width}x${frame.height} ${radius} ${inset}`;
-        if (shape !== this._shape) {
-            this._shape = shape;
-            this._mask.shape(sw, frame.height - sy, [inset - sx, inset - sy],
-                [frame.width - 2 * inset, frame.height - 2 * inset], Math.max(0, radius - inset));
-            this._kindLog(sw < frame.width ? 'sidebar' : 'whole window');
-            // For Test desktop (the corners at every scale): where the glass
-            // is, in stage pixels, and the scale the shell uses for it.
-            console.log(`XeeonOS Shell: window glass of ${windowAppId(win)} frame ${frame.x},${frame.y} ${frame.width}x${frame.height} buffer ${buffer.x},${buffer.y} strip ${sx} ${sw} top ${sy} radius ${radius} inset ${inset} scale ${f}`);
-        }
-        const monitor = Main.layoutManager.monitors[win.get_monitor()] ?? Main.layoutManager.primaryMonitor;
-        const at = this._wallpaper.placement(monitor);
-        const path = this._wallpaper.path;
-        if (!at || !path) {
-            // No wallpaper: GNOME's own background colour.
-            if (this._wallKey !== 'none') {
-                this._wallKey = 'none';
-                this._wall.set_style('background-color: #222226;');
-            }
-            this._wall.set_position(0, 0);
-            this._wall.set_size(frame.width, frame.height);
-            return;
-        }
-        const ww = at.pixel * this._wallpaper.pixbuf.get_width();
-        const wh = at.pixel * this._wallpaper.pixbuf.get_height();
-        const key = `${path} ${ww}x${wh}`;
-        if (key !== this._wallKey) {
-            this._wallKey = key;
-            const file = Gio.File.new_for_path(path).get_uri();
-            this._wall.set_style(`background-image: url("${file}"); background-size: cover;`);
-            this._wall.set_size(ww, wh);
-        }
-        this._wall.set_position(at.left - frame.x - sx, at.top - frame.y - sy);
-    }
-
-    // The window's surfaces at opacity 254 (of 255) while the glass shows,
-    // so that GNOME blends all of them. GTK 4 tells GNOME which part of
-    // the window is opaque (the largest opaque rectangle it draws: the
-    // content, a list, a view), and GNOME draws that part without
-    // blending. At a fractional scale (125%, 150%, 175%) its edges fall
-    // inside a screen pixel, half window and half clear glass or desktop:
-    // drawn without blending, that pixel came out as a dark line beside
-    // the sidebar and down the window's right edge below the title bar,
-    // a step one pixel wider than the title bar (27.0-1T, Ivan's ThinkPad
-    // at 1080p 125%, Resources). Below one level of colour, nothing shows
-    // through; the window is blended as every clear window already is.
-    // What it costs (Mutter 51): no picture off screen (the opacity goes
-    // straight into the drawing), but GNOME no longer skips what lies
-    // behind the window's opaque part, and a full-screen window could not
-    // go straight to the screen. Hence only at a fractional scale (at
-    // 100% and 200% edges fall on whole pixels) and never full screen.
-    _blend(on, again = false) {
-        if (on === this._blended && !again)
-            return;
-        if (on !== this._blended)
-            console.log(`XeeonOS Shell: window glass ${on ? 'blends' : 'no longer blends'} ${windowAppId(this._win)}`);
-        this._blended = on;
-        for (const child of this._actor.get_children()) {
-            if (child !== this && child !== this._edges)
-                child.opacity = on ? 254 : 255;
-        }
-    }
-
-    // The glass goes but the window stays (glass turned off, application
-    // left out): the window as GNOME draws it.
-    unblend() {
-        if (!this.gone && !this.closing) {
-            this._blend(false);
-            this._edges.destroy();
-        }
-    }
-
-    // The window's outermost screen pixels, behind it, in the window's own
-    // colour. At a fractional scale the window's edge falls inside a
-    // screen pixel, and GTK draws every layer of the window (background,
-    // content, list, title bar) into that pixel by the share it covers:
-    // where more layers lie one on another (a list on the content) the
-    // pixel comes out darker than where fewer do (the title bar), a step
-    // one pixel wide down the edge (Ivan's ThinkPad, Files' Trash, at
-    // 125%; plain GNOME windows have it too, fainter on their opaque
-    // background). With the window's colour behind that pixel, all of it
-    // looks like the window, whatever GTK put in it. A strip per side,
-    // between the rounded corners (Clutter draws them on whole screen
-    // pixels: their edges are); under the sidebar the strip is the glass
-    // as it looks through the sidebar (the blurred wallpaper under the
-    // sidebar's 85% veil): in the sidebar's plain colour it was a light
-    // line beside a sidebar over a dark wallpaper.
-    _syncEdges(on, frame, buffer, scale, radius, sx, sw, sy) {
-        const edges = this._edges;
-        const monitor = Main.layoutManager.monitors[this._win.get_monitor()] ?? Main.layoutManager.primaryMonitor;
-        const at = on ? this._wallpaper.placement(monitor) : null;
-        const key = on ? `${frame.x},${frame.y} ${frame.width}x${frame.height} ${buffer.x},${buffer.y} ${scale} ${radius} ${sx} ${sw} ${sy} ${this._wallpaper.dark} ${this._wallpaper.path} ${at?.left},${at?.top},${at?.pixel}` : 'off';
-        if (key === this._edgeKey)
-            return;
-        this._edgeKey = key;
-        edges.destroy_all_children();
-        if (!on)
-            return;
-        const dark = this._wallpaper.dark;
-        const windowColor = dark ? '#1e1e21' : '#fafafa'; // xeeonos.css
-        const veil = dark ? 'rgba(35, 35, 38, 0.85)' : 'rgba(240, 240, 241, 0.85)';
-        const file = at && this._wallpaper.path ? Gio.File.new_for_path(this._wallpaper.path).get_uri() : null;
-        // A screen-pixel span [from, to) along one axis, in the window
-        // actor's pixels (the buffer's origin).
-        const pixel = (edge, origin) => {
-            const p = Math.floor(edge * scale);
-            return p === edge * scale ? null : [p / scale - origin, 1 / scale];
-        };
-        const strip = (x, y, w, h, color) => {
-            if (w > 0 && h > 0) {
-                edges.add_child(new St.Widget({
-                    style: `background-color: ${color};`, x, y, width: w, height: h,
-                }));
-            }
-        };
-        // Under the sidebar: the wallpaper as the glass shows it (or
-        // GNOME's background colour, as the glass), under the veil.
-        const glassStrip = (x, y, w, h) => {
-            if (w <= 0 || h <= 0)
-                return;
-            const piece = new St.Widget({x, y, width: w, height: h, clip_to_allocation: true});
-            const wall = new St.Widget();
-            if (file) {
-                wall.set_style(`background-image: url("${file}"); background-size: cover;`);
-                wall.set_size(at.pixel * this._wallpaper.pixbuf.get_width(),
-                    at.pixel * this._wallpaper.pixbuf.get_height());
-                wall.set_position(at.left - buffer.x - x, at.top - buffer.y - y);
-            } else {
-                wall.set_style('background-color: #222226;');
-                wall.set_size(w, h);
-            }
-            piece.add_child(wall);
-            piece.add_child(new St.Widget({style: `background-color: ${veil};`, width: w, height: h}));
-            edges.add_child(piece);
-        };
-        const left = frame.x - buffer.x, top = frame.y - buffer.y;
-        const r = Math.ceil(radius);
-        // Left and right: the glass below the sidebar's top, on its side.
-        for (const edge of [frame.x, frame.x + frame.width]) {
-            const px = pixel(edge, buffer.x);
-            if (!px)
-                continue;
-            const glass = edge === frame.x ? sx === 0 : sx + sw === frame.width;
-            const y0 = top + r, y1 = top + frame.height - r, ys = top + sy;
-            if (glass) {
-                strip(px[0], y0, px[1], Math.min(ys, y1) - y0, windowColor);
-                glassStrip(px[0], Math.max(ys, y0), px[1], y1 - Math.max(ys, y0));
-            } else {
-                strip(px[0], y0, px[1], y1 - y0, windowColor);
-            }
-        }
-        // Top and bottom: the glass under the sidebar (the top only when
-        // the sidebar reaches it).
-        for (const edge of [frame.y, frame.y + frame.height]) {
-            const px = pixel(edge, buffer.y);
-            if (!px)
-                continue;
-            const x0 = left + r, x1 = left + frame.width - r;
-            const g0 = Math.max(x0, left + sx), g1 = Math.min(x1, left + sx + sw);
-            const glass = edge !== frame.y || sy === 0;
-            if (!glass || g1 <= g0) {
-                strip(x0, px[0], x1 - x0, px[1], windowColor);
-                continue;
-            }
-            strip(x0, px[0], g0 - x0, px[1], windowColor);
-            glassStrip(g0, px[0], g1 - g0, px[1]);
-            strip(g1, px[0], x1 - g1, px[1], windowColor);
-        }
-    }
-
-    _kindLog(kind) {
-        if (kind !== this._kind) {
-            this._kind = kind;
-            console.log(`XeeonOS Shell: window glass under the ${kind} of ${windowAppId(this._win)}`);
-        }
-    }
-
-    sync() {
-        this._sync();
-    }
-
-    wallpaperChanged() {
-        this._wallKey = '';
-        this._sync();
-    }
-});
-
-class WindowGlasses {
-    constructor(wallpaper, excluded) {
-        this._wallpaper = wallpaper;
-        this._excluded = new Set(excluded);
-        this._glasses = new Map(); // Meta.Window -> WindowGlass
-        this._seen = new Set();
-        const seen = Gio.File.new_for_path(GLib.build_filenamev([GLASS_DIR, 'seen']));
-        try {
-            seen.make_directory_with_parents(null);
-        } catch {}
-        this._monitor = seen.monitor_directory(Gio.FileMonitorFlags.NONE, null);
-        this._monitor.connectObject('changed', () => this._readSeen(), this);
-        // Where each application's sidebar ends (the module writes it).
-        this._sidebars = new Map(); // app id -> {end, edge, width, top, radius}
-        const sidebars = Gio.File.new_for_path(GLib.build_filenamev([GLASS_DIR, 'sidebar']));
-        try {
-            sidebars.make_directory_with_parents(null);
-        } catch {}
-        this._sidebarMonitor = sidebars.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
-        this._sidebarMonitor.set_rate_limit(100);
-        // The module writes a file aside and renames it: the name that
-        // counts is then the second one.
-        this._sidebarMonitor.connectObject('changed',
-            (_m, file, other) => this._readSidebar((other ?? file).get_basename()), this);
-        this._watched = new Set();
-        global.display.connectObject('window-created', (_d, win) => this._watch(win), this);
-        this._readSeen();
-    }
-
-    _readSeen() {
-        const seen = new Set();
-        try {
-            const dir = Gio.File.new_for_path(GLib.build_filenamev([GLASS_DIR, 'seen']));
-            const list = dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
-            for (let info; (info = list.next_file(null));)
-                seen.add(info.get_name());
-        } catch {}
-        const added = [...seen].filter(id => !this._seen.has(id));
-        this._seen = seen;
-        if (added.length)
-            console.log(`XeeonOS Shell: window glass for ${[...seen].sort().join(' ')}`);
-        for (const actor of global.get_window_actors())
-            this._watch(actor.meta_window);
-    }
-
-    _readSidebar(id) {
-        const text = readText(GLib.build_filenamev([GLASS_DIR, 'sidebar', id])) ?? '';
-        const m = text.match(/^(start|end) (-?\d+) (\d+)(?: (\d+) (\d+))?/);
-        if (m) {
-            const place = {end: m[1] === 'end', edge: Number(m[2]), width: Number(m[3])};
-            if (m[4]) // GTK 3
-                Object.assign(place, {top: Number(m[4]), radius: Number(m[5])});
-            this._sidebars.set(id, place);
-        } else if (/^none/.test(text)) {
-            this._sidebars.set(id, {none: true});
-        } else {
-            this._sidebars.delete(id);
-        }
-        for (const [win, glass] of this._glasses) {
-            if (!glass.closing && windowAppId(win) === id)
-                glass.sync();
-        }
-    }
-
-    // A new window often has no application id yet (on Wayland it comes
-    // with the client's first requests) and no actor to draw in: check it
-    // again when either arrives and when it is first shown. (Checking only
-    // at window-created left every window opened after login without glass:
-    // it appeared only when the glass was turned off and on again.)
-    _watch(win) {
-        if (!this._watched.has(win)) {
-            this._watched.add(win);
-            win.connectObject(
-                'shown', () => this._add(win),
-                'notify::gtk-application-id', () => this._add(win),
-                'notify::wm-class', () => this._add(win),
-                'unmanaged', () => {
-                    this._watched.delete(win);
-                    // The glass goes with the window's actor, after the
-                    // close animation; nothing more to tell it.
-                    this._glasses.delete(win);
-                },
-                this);
-        }
-        this._add(win);
-    }
-
-    _wanted(win) {
-        const type = win.get_window_type();
-        if (type !== Meta.WindowType.NORMAL && type !== Meta.WindowType.DIALOG)
-            return false;
-        const id = windowAppId(win);
-        return this._seen.has(id) && !this._excluded.has(id);
-    }
-
-    _add(win) {
-        if (this._glasses.has(win) || !this._wanted(win))
-            return;
-        const actor = win.get_compositor_private();
-        if (!actor)
-            return; // not drawn yet: again when it is shown
-        const id = windowAppId(win);
-        if (!this._sidebars.has(id))
-            this._readSidebar(id);
-        const glass = new WindowGlass(this._wallpaper, win, actor, this._sidebars);
-        this._glasses.set(win, glass);
-        glass.connect('destroy', () => this._glasses.delete(win));
-        console.log(`XeeonOS Shell: window glass behind ${windowAppId(win)} (${this._glasses.size} windows)`);
-    }
-
-    _remove(win) {
-        const glass = this._glasses.get(win);
-        this._glasses.delete(win);
-        if (glass && !glass.gone) {
-            glass.unblend();
-            glass.destroy();
-        }
-    }
-
-    wallpaperChanged() {
-        for (const glass of this._glasses.values())
-            glass.wallpaperChanged();
-    }
+    wallpaperChanged() {}
 
     destroy() {
-        this._monitor.disconnectObject(this);
-        this._monitor.cancel();
-        this._sidebarMonitor.disconnectObject(this);
-        this._sidebarMonitor.cancel();
-        global.display.disconnectObject(this);
-        for (const win of [...this._glasses.keys()])
-            this._remove(win);
-        for (const win of this._watched)
-            win.disconnectObject(this);
-        this._watched.clear();
+        global.compositor.set_background_blur_params(...GNOME_BLUR);
     }
 }
 
@@ -2570,7 +2127,7 @@ class Glass {
         case 'dock': return new DockGlasses(this._wallpaper);
         case 'menus': return new MenuGlass(this._wallpaper);
         case 'overview': return new OverviewGlass(this._wallpaper);
-        case 'sidebars': return new WindowGlasses(this._wallpaper, this._excluded);
+        case 'sidebars': return new SidebarBlur();
         }
         return null;
     }

@@ -172,8 +172,6 @@ solid() { journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS Shell: 
 before=$(solid)
 runuser -u test -- env $session_vars gnome-control-center system >/tmp/settings-flash.log 2>&1 &
 sleep 25
-journalctl -b --no-pager -o cat _UID="$uid" | grep 'XeeonOS Shell: window glass of org.gnome.Settings frame' \
-    | tail -1 | sed 's,^.*frame ,FLASH-settings frame ,'
 test "$(solid)" = "$before" && echo FLASH-bar-stayed-clear
 pkill -u test -x gnome-control-c || true
 sleep 5
@@ -190,8 +188,8 @@ geom() {
 # Settings (a sidebar: glass behind it) over the maximized terminal (dark,
 # where glass that spills out of the window's corners shows), for the
 # corners of the window glass at every scale (Ivan's 4K at 150% showed the
-# glass past the rounded top-left corner). GLASSWIN- lines: where XeeonOS
-# Shell put the glass.
+# glass past the rounded top-left corner). GLASSWIN- lines: the glass
+# module marked the window (GNOME's own blur behind its sidebar).
 glass_window() { # <name>
     # A red wallpaper (so the glass, the blurred wallpaper, is red) and the
     # dark style; behind Settings a maximized terminal window of its own
@@ -213,8 +211,7 @@ glass_window() { # <name>
     sleep 25
     echo "SHOW-GLASSWIN-$1"
     sleep 25
-    journalctl -b --no-pager -o cat _UID="$uid" | grep 'XeeonOS Shell: window glass of org.gnome.Settings frame' \
-        | tail -1 | sed "s,^.*frame ,GLASSWIN-$1 frame ,"
+    journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS glass: a window of org.gnome.Settings has glass' | sed "s,^,GLASSWIN-$1-marked ,"
     pkill -u test -x gnome-control-c || true
     as_test gsettings set org.gnome.desktop.background picture-uri "$wall"
     as_test gsettings set org.gnome.desktop.background picture-uri-dark "$wall_dark"
@@ -512,12 +509,10 @@ sed s,^,SETTINGS-LOG-, /tmp/settings.log | head -20
 pkill -u test -x gnome-control-c || true
 rm -f /var/lib/xeeonos/update-installed
 sleep 5
-# A window opened again, now that Settings is already known (seen/):
-# glass behind it at once, without turning the glass off and on (a new
-# window has no application id yet when GNOME creates it; on a real
-# login every app is already known, and its windows got no glass).
+# A window opened again: the glass module marks it at once (GNOME's own
+# blur behind its sidebar), without turning the glass off and on.
 behind() {
-    journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS Shell: window glass behind org.gnome.Settings'
+    journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS glass: a window of org.gnome.Settings has glass'
 }
 before=$(behind)
 runuser -u test -- env $session_vars gnome-control-center >>/tmp/settings.log 2>&1 &
@@ -539,9 +534,8 @@ runuser -u test -- env $session_vars nautilus --gapplication-service >/tmp/nauti
 sleep 10
 runuser -u test -- env $session_vars nautilus --new-window trash:/// >>/tmp/nautilus.log 2>&1 &
 sleep 25
-journalctl -b --no-pager -o cat _UID="$uid" | grep -q 'XeeonOS Shell: window glass behind org.gnome.Nautilus' &&
+journalctl -b --no-pager -o cat _UID="$uid" | grep -q 'XeeonOS glass: a window of org.gnome.Nautilus has glass' &&
     echo TRASH-glass
-sed s,^,TRASH-sidebar-, "$glassdir/sidebar/org.gnome.Nautilus" 2>/dev/null
 # "Open in Terminal" (desktop/files-terminal): Files loaded the extension.
 files_pid=$(pgrep -u test -x nautilus | head -n 1)
 test -n "$files_pid" && grep -q libxeeonos-files-terminal.so "/proc/$files_pid/maps" && echo FILES-TERMINAL-loaded
@@ -550,16 +544,11 @@ as_test gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/
     --method org.gtk.Actions.Activate close-current-view '[]' '{}' 2>&1 | sed s,^,TRASH-close-,
 sleep 15
 # (For the log only: as a service Files quits by itself after ~10 s
-# without windows. That it was still there when its window closed shows in
-# TRASH-sidebar-none: the module wrote it.)
+# without windows.)
 pgrep -u test -x nautilus >/dev/null && echo TRASH-files-still-running
-sed s,^,TRASH-sidebar-after-, "$glassdir/sidebar/org.gnome.Nautilus" 2>/dev/null
-grep -q '^none' "$glassdir/sidebar/org.gnome.Nautilus" 2>/dev/null && echo TRASH-sidebar-none
-journalctl -b --no-pager -o cat _UID="$uid" | grep -q 'XeeonOS Shell: window glass of org.gnome.Nautilus closing' &&
-    echo TRASH-glass-closing
 test -n "$shell_pid" && test "$(pgrep -u test -x gnome-shell | head -n 1)" = "$shell_pid" && echo TRASH-shell-alive
 journalctl -b --no-pager -o cat _UID="$uid" | grep -q 'Bail out!' || echo TRASH-no-abort
-journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'Bail out|assertion|XeeonOS Shell: window glass.*Nautilus' \
+journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'Bail out|assertion' \
     | tail -10 | cut -c1-300 | sed s,^,TRASH-LOG-,
 sed s,^,TRASH-NAUTILUS-, /tmp/nautilus.log | head -10
 pkill -u test -x nautilus || true
@@ -624,7 +613,7 @@ sleep 20
 as_test gsettings set org.gnome.desktop.background picture-uri "$pale_saved"
 sleep 5
 # What XeeonOS Shell did with the top bar and the dock meanwhile.
-journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'XeeonOS Shell: (top bar|dock glass|bar veil|look|menu|overview glass|no small|glass on|window glass|icon labels)' \
+journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'XeeonOS Shell: (top bar|dock glass|bar veil|look|menu|overview glass|no small|glass on|window sidebars|icon labels)' \
     | uniq | sed s,^,LOOK-,
 echo "LOOK-GLASSES-$glasses"
 # The bar's black part and the dock slid with the workspaces (SHOW-SWITCH).
@@ -931,8 +920,6 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "GLASS-HC-off-Sidebars=true" \
     --expect "GLASS-REOPEN-glass" \
     --expect "TRASH-glass" \
-    --expect "TRASH-sidebar-none" \
-    --expect "TRASH-glass-closing" \
     --expect "TRASH-shell-alive" \
     --expect "CALNOTIFY-shell-alive" \
     --expect "TRASH-no-abort" \
@@ -954,10 +941,8 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "GLASS-FLATPAK-module-copied" \
     --expect "LOOK-XeeonOS Shell: glass on: top-bar dock menus overview sidebars" \
     --expect "LOOK-XeeonOS Shell: glass on: none" \
-    --expect "LOOK-XeeonOS Shell: window glass behind org.gnome.Settings" \
-    --expect "LOOK-XeeonOS Shell: window glass under the sidebar of org.gnome.Settings" \
-    --expect "LOOK-XeeonOS Shell: window glass blends org.gnome.Settings" \
-    --expect "LOOK-XeeonOS Shell: window glass under the sidebar of org.gnome.DiskUtility" \
+    --expect "LOOK-XeeonOS Shell: window sidebars blurred by GNOME .radius 60." \
+    --expect "GLASSWIN-125-marked [1-9]" \
     --expect "APP-gnome-software-starts" \
     --expect "APPGRID-checked [1-9][0-9]* unexpected:none" \
     --expect "FONTCACHE-usr-[1-9]" \

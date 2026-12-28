@@ -150,11 +150,11 @@ the defaults are in `zz-xeeonos.gschema.override`.
       an St background picture that the GPU stretches, the veil a plain
       colour over it, so the CPU draws nothing.
     - the **sidebars of windows as glass**, only in apps designed for GNOME
-      (GTK 4 + libadwaita, or GTK 3, below; native or Flatpak) and only while the window
-      shows a sidebar: the sidebar is its own colour at 85% over the
-      blurred wallpaper (the same 64-pixel copy, stretched behind the
-      window, clipped to its rounded corners by a small shader, square
-      when maximized or full screen); the rest of the window stays opaque.
+      (GTK 4.24 or newer + libadwaita, native or Flatpak with the GNOME 51
+      runtime or newer) and only while the window shows a sidebar: the
+      sidebar is its own colour at 85% over what is behind it, blurred live
+      by GNOME itself (GNOME 51's background blur, Wayland protocol
+      `ext-background-effect-v1`); the rest of the window stays opaque.
       libadwaita draws the sidebar over the window's background and GTK's
       CSS cannot ask "has a sidebar", so a small GIO module
       (`desktop/glass/xeeonos-glass.c`, loaded by every GTK app through
@@ -162,32 +162,24 @@ the defaults are in `zz-xeeonos.gschema.override`.
       an `AdwNavigationSplitView` or `AdwOverlaySplitView` in it is shown
       and not collapsed (an overlay split view also only while its sidebar
       is shown: Image Viewer opens with its properties hidden, and its
-      title bar got glass); `xeeonos.css` makes only such windows transparent
-      behind the sidebar. The module finds GTK and libadwaita in the
-      process (links only GLib), so one file works in every Flatpak
-      runtime and does nothing in other programs. Flatpak apps get it from
-      a global override (`xeeonos-flatpak-glass.service`: the module copied
-      to `/var/lib/xeeonos/gio-modules`, since Flatpak keeps `/usr` out).
-      The module records each app that showed a sidebar in
-      `~/.config/xeeonos/glass/seen/<app id>`, and XeeonOS Shell draws the
-      blurred wallpaper only behind the windows of those apps; it also
-      writes where the sidebar ends (`~/.config/xeeonos/glass/sidebar/<app
-      id>`, again when the window changes size), and the wallpaper is drawn
-      only under the sidebar, not under the opaque content (in a window of
-      another size, wider by the difference: a sidebar never grows more
-      than its window); `none` there while no window of the app shows its
-      sidebar, and nothing is drawn behind them.
-      **GTK 3 applications** get the same glass from the same module, only
-      with the XeeonOS theme (`desktop/gtk3`). GTK 3 has no split view, so
-      a sidebar is what the application marks as one: a widget with the
-      style class `sidebar` on the left or right edge, at least half as
-      tall as the window and at most 60% as wide (the file chooser, stack
-      sidebars), or the first pane of an unfolded libhandy leaflet (Disks).
-      There the window paints the 85% veil itself, and its opaque colour
-      everywhere but the sidebar; `gtk3/glass.css` makes the sidebar clear.
-      The glass begins below a separate title bar. Not seen by the module:
-      sidebars that an application paints by itself (GIMP, Inkscape), and
-      programs without a `GApplication` id. They stay opaque.
+      title bar got glass); `xeeonos.css` then makes only such windows clear
+      behind the sidebar and gives the sidebar `backdrop-filter: blur(10px)`,
+      which GTK hands to GNOME for the sidebar's area alone (from 10px on).
+      How strong the blur is, GNOME decides, one value for every window:
+      XeeonOS Shell sets a radius of 60 pixels (GNOME's own is 24), as soft
+      as the glass of XeeonOS 26.12, which drew the static blurred
+      wallpaper behind the window (in 27.0 a trace of the desktop came
+      through the content: the Shell's glass is gone). The module finds GTK
+      and libadwaita in the process (links only GLib), so one file works in
+      every Flatpak runtime and does nothing in other programs. Flatpak apps
+      get it from a global override (`xeeonos-flatpak-glass.service`: the
+      module copied to `/var/lib/xeeonos/gio-modules`, since Flatpak keeps
+      `/usr` out). The module records each app that showed a sidebar in
+      `~/.config/xeeonos/glass/seen/<app id>`, for the list in Settings.
+      Not glass, the sidebar opaque as GNOME draws it: apps with an older
+      GTK (Flatpak runtimes before GNOME 51), GTK 3 applications (GTK 3 has
+      no backdrop blur), sidebars that an application paints by itself
+      (GIMP, Inkscape), and programs without a `GApplication` id.
 
     Every part can be turned off in Settings > Appearance > Glass Effect
     (GSettings `io.github.xeeonos.desktop`: `glass`, `glass-top-bar`,
