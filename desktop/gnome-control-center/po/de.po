@@ -487,11 +487,6 @@ msgstr "Die Erweiterungen konnten nicht aufgelistet werden"
 msgid "_Try Again"
 msgstr "_Erneut versuchen"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:178
-msgctxt "apps"
-msgid "None yet"
-msgstr "Noch keine"
-
 #: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:219
 msgid "Off while High Contrast is on (Accessibility)"
 msgstr "Aus, solange Hoher Kontrast an ist (Barrierefreiheit)"
@@ -545,18 +540,6 @@ msgstr "_Seitenleisten der Fenster"
 #: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:275
 msgid "Only in apps designed for GNOME"
 msgstr "Nur in für GNOME entwickelten Apps"
-
-#: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:280
-msgid "Apps Designed for GNOME"
-msgstr "Für GNOME entwickelte Apps"
-
-#: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:282
-msgid ""
-"Apps with a sidebar appear here the first time they show it. Turn an app off "
-"if its sidebar looks wrong."
-msgstr ""
-"Apps mit Seitenleiste erscheinen hier, sobald sie sie zum ersten Mal zeigen. "
-"Schalte eine App aus, wenn ihre Seitenleiste falsch aussieht."
 
 #: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:309
 msgctxt "glass"

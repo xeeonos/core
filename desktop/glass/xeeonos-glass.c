@@ -25,9 +25,6 @@
  * settings of Settings > Appearance > Glass, read only here):
  *   [Glass]
  *   Sidebars=true            false: no window is marked
- *   Excluded=org.foo.App;    applications left as they are
- * ~/.config/xeeonos/glass/seen/<application id> (written here): the
- * applications that showed a sidebar, listed by Settings.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
@@ -57,10 +54,8 @@ static struct {
 } fn;
 
 static gboolean sidebars_on;     /* from glass.conf */
-static gboolean excluded;        /* this application is in Excluded= */
 static gboolean high_contrast;   /* libadwaita's, the system's setting */
 static gboolean watching_style;
-static char *app_id;
 static char *dir;                /* ~/.config/xeeonos/glass */
 static GFileMonitor *monitor;
 static GHashTable *pending;      /* windows to check again, at idle */
@@ -117,52 +112,14 @@ is_split_view (gpointer object)
             G_TYPE_CHECK_INSTANCE_TYPE (object, fn.overlay_type ()));
 }
 
-/* The application's id, as XeeonOS Shell sees its windows: the Flatpak
- * id, or the GApplication id. */
-static const char *
-application_id (void)
-{
-    if (!app_id) {
-        const char *id = g_getenv ("FLATPAK_ID");
-        GApplication *app = g_application_get_default ();
-        if (!id && app)
-            id = g_application_get_application_id (app);
-        if (id && *id && g_application_id_is_valid (id))
-            app_id = g_strdup (id);
-    }
-    return app_id;
-}
-
 static void
 read_conf (void)
 {
     g_autoptr (GKeyFile) file = g_key_file_new ();
     g_autofree char *path = g_build_filename (dir, "glass.conf", NULL);
     sidebars_on = FALSE;
-    excluded = FALSE;
-    if (!g_key_file_load_from_file (file, path, G_KEY_FILE_NONE, NULL))
-        return;
-    sidebars_on = g_key_file_get_boolean (file, "Glass", "Sidebars", NULL);
-    g_auto (GStrv) list = g_key_file_get_string_list (file, "Glass", "Excluded", NULL, NULL);
-    const char *id = application_id ();
-    excluded = id && list && g_strv_contains ((const char *const *) list, id);
-}
-
-/* Once per application: tell Settings that it has a sidebar. */
-static void
-note_seen (void)
-{
-    static gboolean done;
-    const char *id = application_id ();
-    if (done || !id)
-        return;
-    done = TRUE;
-    g_autofree char *seen = g_build_filename (dir, "seen", NULL);
-    g_autofree char *path = g_build_filename (seen, id, NULL);
-    if (g_file_test (path, G_FILE_TEST_EXISTS))
-        return;
-    if (g_mkdir_with_parents (seen, 0700) == 0)
-        g_file_set_contents (path, "", 0, NULL);
+    if (g_key_file_load_from_file (file, path, G_KEY_FILE_NONE, NULL))
+        sidebars_on = g_key_file_get_boolean (file, "Glass", "Sidebars", NULL);
 }
 
 /* The split view showing a sidebar next to the content somewhere in the
@@ -196,9 +153,12 @@ find_sidebar (gpointer widget)
 static void
 note_marked (void)
 {
+    const char *id = g_getenv ("FLATPAK_ID");
+    GApplication *app = g_application_get_default ();
+    if (!id && app)
+        id = g_application_get_application_id (app);
     g_autofree char *text = g_strdup_printf ("XeeonOS glass: a window of %s has glass (GTK 4.%u)",
-                                             application_id () ? application_id () : "?",
-                                             fn.minor_version ());
+                                             id ? id : "?", fn.minor_version ());
     const GLogField fields[] = {
         { "MESSAGE", text, -1 },
         { "PRIORITY", "6", -1 },
@@ -214,10 +174,7 @@ static void queue_window (gpointer window);
 static void
 check_window (gpointer window)
 {
-    gboolean sidebar = find_sidebar (window) != NULL;
-    if (sidebar)
-        note_seen ();
-    gboolean glass = sidebar && sidebars_on && !excluded && !high_contrast;
+    gboolean glass = sidebars_on && !high_contrast && find_sidebar (window) != NULL;
     if (glass && !fn.has_class (window, CLASS)) {
         fn.add_class (window, CLASS);
         note_marked ();

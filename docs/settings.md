@@ -18,7 +18,7 @@ separate XeeonOS app.
 | System > Secure Shell | GNOME's switch runs `ssh-server on/off` (server and port 22) | `ssh-server` |
 | Privacy & Security | **Disk Encryption**, **Firewall** | `encryption`, `firewall` |
 | Power | **Hibernation** group (hibernate after suspend) | `power` |
-| Appearance | **Glass Effect** (between Accent Color and Background): on/off, each part, apps designed for GNOME | none: GSettings `io.github.xeeonos.desktop` ([desktop.md](desktop.md)) |
+| Appearance | **Glass Effect** (between Accent Color and Background): on/off, each part | none: GSettings `io.github.xeeonos.desktop` ([desktop.md](desktop.md)) |
 | Desktop (after Appearance) | icons on or off, size, layout (aligned to grid, arranged automatically with sort order, free), group by type, home folder, trash, drives | none: GSettings of XeeonOS Desktop Icons |
 | Dock (after Desktop) | size, position, when it hides (automatic: when a window covers it, always, never), dots of open apps, trash | none: the dock's own GSettings |
 
@@ -246,7 +246,7 @@ refreshes them. GNOME's own texts keep GNOME's translations. See
 
 - Desktop: screenshots of the Updates page with a version waiting for the
   restart, of the Extensions page, of the Dock page, of the Desktop page, of the Glass Effect
-  page (Settings listed among the apps designed for GNOME), and of Settings once
+  page, and of Settings once
   XeeonOS Dock is turned off (no Dock row); gnome-control-center starts;
   the translations in every language and the icons are there; the polkit
   action for xctl asks for an administrator; the old app is gone; the

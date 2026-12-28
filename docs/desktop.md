@@ -181,17 +181,15 @@ the defaults are in `zz-xeeonos.gschema.override`.
       every Flatpak runtime and does nothing in other programs. Flatpak apps
       get it from a global override (`xeeonos-flatpak-glass.service`: the
       module copied to `/var/lib/xeeonos/gio-modules`, since Flatpak keeps
-      `/usr` out). The module records each app that showed a sidebar in
-      `~/.config/xeeonos/glass/seen/<app id>`, for the list in Settings.
+      `/usr` out).
       Not glass, the sidebar opaque as GNOME draws it: apps with an older
       GTK (Flatpak runtimes before GNOME 51), GTK 3 applications (GTK 3 has
-      no backdrop blur), sidebars that an application paints by itself
-      (GIMP, Inkscape), and programs without a `GApplication` id.
+      no backdrop blur), and sidebars that an application paints by
+      itself (GIMP, Inkscape).
 
     Every part can be turned off in Settings > Appearance > Glass Effect
     (GSettings `io.github.xeeonos.desktop`: `glass`, `glass-top-bar`,
-    `glass-dock`, `glass-menus`, `glass-overview`, `glass-sidebars`, and
-    `glass-excluded-apps` for apps whose sidebar looks wrong). XeeonOS Shell
+    `glass-dock`, `glass-menus`, `glass-overview`, `glass-sidebars`). XeeonOS Shell
     applies them at once and writes `~/.config/xeeonos/glass/glass.conf`
     for the apps, which follow it live. With High Contrast on
     (Accessibility) all glass is off: GNOME's opaque look, whatever the

@@ -482,11 +482,6 @@ msgstr "No se han podido listar las extensiones"
 msgid "_Try Again"
 msgstr "_Reintentar"
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:178
-msgctxt "apps"
-msgid "None yet"
-msgstr "Ninguna todavía"
-
 #: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:219
 msgid "Off while High Contrast is on (Accessibility)"
 msgstr "Apagado mientras el contraste alto está activado (Accesibilidad)"
@@ -540,18 +535,6 @@ msgstr "Barras _laterales de las ventanas"
 #: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:275
 msgid "Only in apps designed for GNOME"
 msgstr "Solo en apps diseñadas para GNOME"
-
-#: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:280
-msgid "Apps Designed for GNOME"
-msgstr "Apps diseñadas para GNOME"
-
-#: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:282
-msgid ""
-"Apps with a sidebar appear here the first time they show it. Turn an app off "
-"if its sidebar looks wrong."
-msgstr ""
-"Las apps con barra lateral aparecen aquí la primera vez que la muestran. "
-"Desactiva una app si su barra lateral se ve mal."
 
 #: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:309
 msgctxt "glass"

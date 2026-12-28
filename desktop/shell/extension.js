@@ -2054,10 +2054,8 @@ class OverviewGlass {
 // trace of the desktop came through the content where the Shell drew the
 // glass, Ivan's Settings in the dark theme).
 //
-// The applications come from ~/.config/xeeonos/glass/seen (one file per
-// application that showed a sidebar, written by the module, listed by
-// Settings); what the module may do comes from glass.conf, written here
-// from the settings.
+// Whether the module may do it comes from glass.conf, written here from
+// the settings.
 const GLASS_DIR = GLib.build_filenamev([GLib.get_home_dir(), '.config', 'xeeonos', 'glass']);
 const SIDEBAR_BLUR = [60, 1.25, 0.015]; // radius, saturation, noise
 const GNOME_BLUR = [24, 1.25, 0.015];   // Mutter 51's own
@@ -2124,9 +2122,9 @@ class SidebarBlur {
 }
 
 // What the glass module may do (glass.conf, read by every libadwaita
-// application): sidebars on or off, and the applications left out.
-function writeGlassConf(sidebars, excluded) {
-    const text = `[Glass]\nSidebars=${sidebars}\nExcluded=${excluded.map(id => `${id};`).join('')}\n`;
+// application): sidebars on or off.
+function writeGlassConf(sidebars) {
+    const text = `[Glass]\nSidebars=${sidebars}\n`;
     try {
         GLib.mkdir_with_parents(GLASS_DIR, 0o700);
         const path = GLib.build_filenamev([GLASS_DIR, 'glass.conf']);
@@ -2169,17 +2167,9 @@ class Glass {
 
     _apply() {
         const all = this._settings.get_boolean('glass') && !this._a11y.get_boolean('high-contrast');
-        const excluded = this._settings.get_strv('glass-excluded-apps');
-        const changedExcluded = excluded.join(';') !== (this._excluded ?? []).join(';');
-        this._excluded = excluded;
         const on = [];
         for (const name of GLASS_PARTS) {
-            let want = all && this._settings.get_boolean(`glass-${name}`);
-            // A new list of applications left out: the sidebars again.
-            if (name === 'sidebars' && changedExcluded && this._parts[name]) {
-                this._parts[name].destroy();
-                delete this._parts[name];
-            }
+            const want = all && this._settings.get_boolean(`glass-${name}`);
             if (want && !this._parts[name])
                 this._parts[name] = this._make(name);
             else if (!want && this._parts[name]) {
@@ -2189,7 +2179,7 @@ class Glass {
             if (want)
                 on.push(name);
         }
-        writeGlassConf(Boolean(this._parts.sidebars), excluded);
+        writeGlassConf(Boolean(this._parts.sidebars));
         const state = on.join(' ') || 'none';
         if (state !== this._state) {
             this._state = state;
@@ -2209,7 +2199,7 @@ class Glass {
         for (const part of Object.values(this._parts))
             part.destroy();
         this._parts = {};
-        writeGlassConf(false, this._excluded ?? []);
+        writeGlassConf(false);
     }
 }
 

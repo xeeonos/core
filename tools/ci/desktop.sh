@@ -474,13 +474,9 @@ echo SHOW-SETTINGS-nodock
 sleep 25
 as_test gnome-extensions enable xeeonos-dock@xeeonos.github.io
 sleep 10
-# Glass Effect (docs/desktop.md): Settings shows a sidebar, so the glass
-# module in it recorded it (seen/) and XeeonOS Shell draws the blurred
-# wallpaper behind its window (journal, LOOK- lines); its Glass Effect page
-# lists it. High Contrast turns every part off (glass.conf for the apps,
+# Glass Effect (docs/desktop.md): its page in Settings. High Contrast turns every part off (glass.conf for the apps,
 # the Shell's "glass on: none"), and off again brings them back.
 glassdir=/home/test/.config/xeeonos/glass
-ls "$glassdir/seen" 2>/dev/null | sed s,^,GLASS-SEEN-,
 sed s,^,GLASS-CONF-, "$glassdir/glass.conf"
 settings_page background xeeonos-glass
 echo SHOW-SETTINGS-glass
@@ -913,7 +909,6 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "BUTTONS-'appmenu:minimize,maximize,close'" \
     --expect "ENV-GSETTINGS_SCHEMA_DIR=/run/xeeonos/gsettings" \
     --expect "ENV-GIO_EXTRA_MODULES=/usr/lib/xeeonos/gio-modules" \
-    --expect "GLASS-SEEN-org.gnome.Settings" \
     --expect "GLASS-CONF-Sidebars=true" \
     --expect "SETTINGS-page-background-exit-0" \
     --expect "GLASS-HC-on-Sidebars=false" \
