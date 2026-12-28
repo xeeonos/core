@@ -76,8 +76,16 @@ window.xeeonos-glass.background {
  * 125% and 150% the content's edges came out one pixel longer than the
  * sidebar's. Two layers at 99.6%, each not quite opaque, let through
  * 0.002% of what is behind: nothing (one alone let through a trace of the
- * desktop, 27.0-1T41). */
+ * desktop, 27.0-1T41). Lists, views and title bars in the content, which
+ * reach its edges too (Files' Trash at 125%), are at 99.6% over it. */
+window.xeeonos-glass {
+  --xeeonos-view: var(--view-bg-color);
+  --xeeonos-headerbar: var(--headerbar-bg-color);
+}
+
 window.xeeonos-glass .content-pane {
+  --view-bg-color: color-mix(in srgb, var(--xeeonos-view) 99.6%, transparent);
+  --headerbar-bg-color: color-mix(in srgb, var(--xeeonos-headerbar) 99.6%, transparent);
   --xeeonos-content: color-mix(in srgb, var(--window-bg-color) 99.6%, transparent);
   background-color: var(--xeeonos-content);
   background-image: linear-gradient(var(--xeeonos-content), var(--xeeonos-content));
