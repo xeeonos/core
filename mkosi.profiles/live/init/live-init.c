@@ -52,7 +52,9 @@
 // How long to wait for the medium (slow USB sticks and DVDs), in seconds,
 // before saying so on the screen (then it goes on looking).
 #define WAIT 20
-#define ISO_DEPTH 3
+// How many folders down an ISO file is looked for on a stick (Ventoy starts
+// one from any folder; the limit only stops a folder loop on ext4 or btrfs).
+#define ISO_DEPTH 16
 
 static void say(const char *fmt, ...) {
     char text[512];

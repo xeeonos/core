@@ -14,8 +14,8 @@ There are two ISOs (see [updates.md](updates.md)):
 The ISO can be written onto a USB stick as it is (dd, Etcher, GNOME Disks:
 its file system is labeled `XEEONOS`), burnt to a DVD, or kept as a file
 on a stick that starts many ISOs (Ventoy): then no device carries the
-label, and the installer looks for the ISO file (any name ending in `.iso`,
-up to three folders deep) on the USB and removable disks and opens the one
+label, and the live system looks for the ISO file (any name ending in `.iso`,
+in any folder up to 16 levels deep) on the USB and removable disks and opens the one
 whose volume is labeled `XEEONOS`. The medium is looked for once (the
 answer is kept in `/run/xeeonos-medium`); without one, the system is
 downloaded from the channel, as with the network ISO. The stick holding the

@@ -64,7 +64,8 @@ echo "::group::5. The ISO as a file on a USB stick (Ventoy): found and installed
 # label XEEONOS. Here the live system starts from a network ISO with another
 # label (so nothing is found by label, and there is no network to download
 # from). A USB stick (a FAT32 partition, as mtools can write it without
-# root) holds the full ISO in a folder: /live/init finds it there and reads
+# root) holds the full ISO five folders down (Ventoy starts an ISO from any
+# folder): /live/init finds it there and reads
 # the live system from it, and the installer installs offline from it.
 ISO_LABEL=XEEONOS_OTHER tools/mkiso.sh "build/live/xeeonos_$VERSION.efi" out/other-label.iso
 iso_kib=$(( ($(stat -c %s "out/xeeonos-$VERSION.iso") + 1023) / 1024 ))
@@ -78,15 +79,15 @@ part_kib=$(( iso_kib + 65536 ))
 truncate --size=$(( (part_kib + 2048) * 1024 )) out/ventoy.raw
 echo 'start=2048, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7' | sfdisk --quiet --label gpt out/ventoy.raw
 mkfs.fat -F 32 -n VENTOY --offset=2048 out/ventoy.raw "$part_kib" >/dev/null
-mmd -i out/ventoy.raw@@1M ::/ISO
-mcopy -i out/ventoy.raw@@1M "out/xeeonos-$VERSION.iso" "::/ISO/xeeonos-$VERSION.iso"
+mmd -i out/ventoy.raw@@1M ::/ISO ::/ISO/Linux ::/ISO/Linux/XeeonOS ::/ISO/Linux/XeeonOS/27 ::/ISO/Linux/XeeonOS/27/testing
+mcopy -i out/ventoy.raw@@1M "out/xeeonos-$VERSION.iso" "::/ISO/Linux/XeeonOS/27/testing/xeeonos-$VERSION.iso"
 tools/boot-test.sh \
     --disk out/target.raw \
     --usb-disk out/ventoy.raw \
     --run "/bin/sh -c '/usr/bin/xctl install-system --disk /dev/vda --yes; sed s,^,MEDIUM-, /run/xeeonos-medium; tail -n 3 /run/xeeonos-install.log | sed s,^,LOG-,'" \
-    --expect "xeeonos-live: medium: /ISO/xeeonos-$VERSION\.iso on /dev/sd[a-z]+1" \
+    --expect "xeeonos-live: medium: /ISO/Linux/XeeonOS/27/testing/xeeonos-$VERSION\.iso on /dev/sd[a-z]+1" \
     --expect "XeeonOS $(shown "$VERSION") is installed on /dev/vda" \
-    --expect "MEDIUM-iso /dev/sd[a-z]+1 /dev/sd[a-z]+ ISO/xeeonos-$VERSION.iso" \
+    --expect "MEDIUM-iso /dev/sd[a-z]+1 /dev/sd[a-z]+ ISO/Linux/XeeonOS/27/testing/xeeonos-$VERSION.iso" \
     out/other-label.iso out/serial-install-ventoy.log
 rm out/target.raw out/ventoy.raw out/other-label.iso
 echo "::endgroup::"
