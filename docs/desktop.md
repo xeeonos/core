@@ -126,7 +126,14 @@ the defaults are in `zz-xeeonos.gschema.override`.
       animations), and a new size costs nothing. It follows every frame
       only while the dock moves and for a second after (and when windows,
       workspaces or the overview change); while nothing moves it does no
-      work at all, also when a video plays or a terminal scrolls;
+      work at all, also when a video plays or a terminal scrolls.
+      Since 27, under the veil, what is behind the dock is blurred live
+      (windows or wallpaper, like the menus: a copy of the windows' layer
+      blurred by GNOME's `Shell.BlurEffect`, radius 60 like the window
+      sidebars); the stretched wallpaper stays under it, for the overview
+      (its windows are not in that layer) and if the live blur cannot be
+      made. That blur is drawn again whenever what is under the dock
+      changes: GPU work while a window behind the dock moves or plays;
     - the **menus as dark glass** (quick settings, calendar, the menus of
       the bar and of the dock, the desktop's right-click menu): what is
       under the menu, windows or wallpaper, blurred live (GNOME's own

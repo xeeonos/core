@@ -1173,6 +1173,12 @@ class DockMask extends Clutter.ShaderEffect {
 // How long the dock glass follows every frame after the dock last moved
 // (longer than the dock's slide and zoom animations).
 const AWAKE_MS = 1000;
+// The live blur behind the dock (27): what is under it, windows or
+// wallpaper, as the menus do (a copy of the windows' layer, blurred by
+// GNOME's Shell.BlurEffect), as soft as the window sidebars (SidebarBlur).
+// The stretched wallpaper stays under it: it shows in the overview (whose
+// windows are not in that layer) and if the live blur cannot be made.
+const DOCK_BLUR = 60;
 
 const DockGlass = GObject.registerClass(
 class DockGlass extends Clutter.Actor {
@@ -1185,6 +1191,13 @@ class DockGlass extends Clutter.Actor {
         this.add_effect(this._mask);
         this._wall = new St.Widget({reactive: false});
         this.add_child(this._wall);
+        this._blur = new Clutter.Actor({reactive: false, clip_to_allocation: true});
+        this._blur.add_effect(new Shell.BlurEffect({
+            mode: Shell.BlurMode.ACTOR, radius: DOCK_BLUR, brightness: 1,
+        }));
+        this._copy = new Clutter.Clone({source: global.window_group});
+        this._blur.add_child(this._copy);
+        this.add_child(this._blur);
         Main.uiGroup.insert_child_below(this, container);
         // Clears the dock's own background (stylesheet.css): the class
         // makes our rule beat Dash to Dock's built-in theme.
@@ -1349,6 +1362,7 @@ class DockGlass extends Clutter.Actor {
             this._mask.shape(gw, gh, m, r, f);
         }
         this._placeWall(monitor, gx, gy);
+        this._placeBlur(gx, gy, gw, gh);
         if (this.x !== gx || this.y !== gy)
             this.set_position(gx, gy);
         if (this.width !== gw || this.height !== gh)
@@ -1366,6 +1380,27 @@ class DockGlass extends Clutter.Actor {
         const kind = `shown ${Math.round(w)}x${Math.round(h)} opacity ${this.opacity}${below ? '' : ' NOT under the dock'}`;
         this._state(`shown ${Math.round(w)}x${Math.round(h)}+${Math.round(x)}+${Math.round(y)}` +
             ` opacity ${this.opacity}${below ? '' : ' NOT under the dock'}`, kind);
+    }
+
+    // The live blur: the copy of the windows' layer under the glass, and
+    // DOCK_BLUR around it, so that its edges blur what is around the dock
+    // and not the clear outside. Not in the overview: the windows are
+    // elsewhere then, and the wallpaper under it shows.
+    _placeBlur(gx, gy, gw, gh) {
+        const on = !Main.overview.visible;
+        if (this._blur.visible !== on) {
+            this._blur.visible = on;
+            console.log(`XeeonOS Shell: dock live blur ${on ? 'on' : 'off (overview)'}`);
+        }
+        if (!on)
+            return;
+        const b = DOCK_BLUR;
+        this._blur.set_position(-b, -b);
+        this._blur.set_size(gw + 2 * b, gh + 2 * b);
+        // global.window_group has no size of its own (its children paint
+        // where they are): the copy is as big as the stage, at scale 1.
+        this._copy.set_position(-(gx - b), -(gy - b));
+        this._copy.set_size(global.stage.width, global.stage.height);
     }
 
     // The stretched wallpaper as it lies on the monitor, seen through the
