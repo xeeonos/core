@@ -71,8 +71,16 @@ window.xeeonos-glass.background {
   background-color: transparent;
 }
 
+/* The content: opaque to the eye, not to GTK. An area that GTK knows to be
+ * opaque GNOME draws without blending, rounded out to whole pixels: at
+ * 125% and 150% the content's edges came out one pixel longer than the
+ * sidebar's. Two layers at 99.6%, each not quite opaque, let through
+ * 0.002% of what is behind: nothing (one alone let through a trace of the
+ * desktop, 27.0-1T41). */
 window.xeeonos-glass .content-pane {
-  background-color: var(--window-bg-color);
+  --xeeonos-content: color-mix(in srgb, var(--window-bg-color) 99.6%, transparent);
+  background-color: var(--xeeonos-content);
+  background-image: linear-gradient(var(--xeeonos-content), var(--xeeonos-content));
 }
 
 window.xeeonos-glass .sidebar-pane {
