@@ -665,7 +665,10 @@ show (Updates *u, State state)
         break;
     case ST_EXTENSIONS:
         title = g_strdup (XE_("System extension updates available"));
-        text_owned = g_strdup_printf (XE_("New builds for XeeonOS %s."), current);
+        {
+            g_autofree char *readable = xe_version_display (current);
+            text_owned = g_strdup_printf (XE_("New builds for XeeonOS %s."), readable);
+        }
         button = XE_("_Update System Extensions");
         icon = "application-x-addon-symbolic";
         break;
