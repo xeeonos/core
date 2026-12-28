@@ -523,6 +523,10 @@ before=$(behind)
 runuser -u test -- env $session_vars gnome-control-center >>/tmp/settings.log 2>&1 &
 sleep 15
 test "$(behind)" -gt "$before" && echo GLASS-REOPEN-glass
+# Behind the content, beside the sidebar: the window's colour, not the
+# desktop (27.0-1T41: the wallpaper showed faintly through the content).
+journalctl -b --no-pager -o cat _UID="$uid" | grep 'XeeonOS Shell: window colour behind org.gnome.Settings' \
+    | tail -1 | sed s,^,GLASS-SOLID-,
 pkill -u test -x gnome-control-c || true
 sleep 5
 # Files opened on its Trash and closed, with the glass on (26.12
@@ -930,6 +934,7 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "GLASS-HC-on-Sidebars=false" \
     --expect "GLASS-HC-off-Sidebars=true" \
     --expect "GLASS-REOPEN-glass" \
+    --expect "GLASS-SOLID-.*window colour behind org.gnome.Settings side [0-9.]+ [1-9]" \
     --expect "TRASH-glass" \
     --expect "TRASH-sidebar-none" \
     --expect "TRASH-glass-closing" \

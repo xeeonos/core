@@ -2119,6 +2119,21 @@ class WindowGlass extends Clutter.Actor {
         // is clipped to the sidebar.
         this._edges = new Clutter.Actor({name: 'xeeonosWindowEdge', reactive: false});
         actor.insert_child_below(this._edges, null);
+        // Behind the rest of the window (its content, and its title bar
+        // above a sidebar that starts lower): the window's own colour, so
+        // that the glass is only under the sidebar. GNOME blends the window
+        // (see _blend) and GTK draws its content at 99.6% (xeeonos.css), so
+        // a trace of what lies behind it shows through; with the desktop
+        // there, the light lines of the wallpaper came out faint and sharp
+        // across Settings' dark content (27.0-1T41, Ivan's ThinkPad).
+        this._solidMask = new WindowMask();
+        this._solid = new Clutter.Actor({name: 'xeeonosWindowSolid', reactive: false});
+        this._solid.add_effect(this._solidMask);
+        this._solidSide = new St.Widget({reactive: false});
+        this._solidTop = new St.Widget({reactive: false});
+        this._solid.add_child(this._solidSide);
+        this._solid.add_child(this._solidTop);
+        actor.insert_child_below(this._solid, null);
         this._actor = actor;
         this._blended = false;
         // A surface GNOME gives the window later blends too: GNOME sets
@@ -2200,6 +2215,7 @@ class WindowGlass extends Clutter.Actor {
         const fractional = sw > 0 && scale % 1 !== 0 && !win.fullscreen;
         this._blend(fractional);
         this._syncEdges(fractional, frame, buffer, scale, radius, sx, sw, sy);
+        this._syncSolid(frame, buffer, radius, inset, sx, sw, sy);
         if (sw <= 0) {
             this._kindLog('nothing');
             return;
@@ -2264,7 +2280,7 @@ class WindowGlass extends Clutter.Actor {
             console.log(`XeeonOS Shell: window glass ${on ? 'blends' : 'no longer blends'} ${windowAppId(this._win)}`);
         this._blended = on;
         for (const child of this._actor.get_children()) {
-            if (child !== this && child !== this._edges)
+            if (child !== this && child !== this._edges && child !== this._solid)
                 child.opacity = on ? 254 : 255;
         }
     }
@@ -2275,6 +2291,7 @@ class WindowGlass extends Clutter.Actor {
         if (!this.gone && !this.closing) {
             this._blend(false);
             this._edges.destroy();
+            this._solid.destroy();
         }
     }
 
@@ -2374,6 +2391,34 @@ class WindowGlass extends Clutter.Actor {
             glassStrip(g0, px[0], g1 - g0, px[1]);
             strip(g1, px[0], x1 - g1, px[1], windowColor);
         }
+    }
+
+    // The window's colour behind all of the window but the glass: beside
+    // the sidebar (the content) and above it (a title bar over the whole
+    // width when the sidebar starts lower), rounded and inset as the glass.
+    _syncSolid(frame, buffer, radius, inset, sx, sw, sy) {
+        const solid = this._solid;
+        const side = frame.width - sw;
+        solid.visible = sw > 0 && (side > 0 || sy > 0);
+        if (!solid.visible)
+            return;
+        const color = this._wallpaper.dark ? '#1e1e21' : '#fafafa'; // xeeonos.css
+        solid.set_position(frame.x - buffer.x, frame.y - buffer.y);
+        solid.set_size(frame.width, frame.height);
+        const key = `${frame.width}x${frame.height} ${radius} ${inset} ${sx} ${sw} ${sy} ${color}`;
+        if (key === this._solidKey)
+            return;
+        this._solidKey = key;
+        this._solidMask.shape(frame.width, frame.height, [inset, inset],
+            [frame.width - 2 * inset, frame.height - 2 * inset], Math.max(0, radius - inset));
+        const style = `background-color: ${color};`;
+        this._solidSide.set_style(style);
+        this._solidSide.set_position(sx === 0 ? sw : 0, 0);
+        this._solidSide.set_size(side, frame.height);
+        this._solidTop.set_style(style);
+        this._solidTop.set_position(sx, 0);
+        this._solidTop.set_size(sw, sy);
+        console.log(`XeeonOS Shell: window colour behind ${windowAppId(this._win)} side ${sx === 0 ? sw : 0} ${side} top ${sy}`);
     }
 
     _kindLog(kind) {
