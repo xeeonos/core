@@ -69,13 +69,14 @@ window.xeeonos-glass.background {
   background-color: transparent;
 }
 
-/* The content is drawn at 99.6% (the desktop behind shows through by less
- * than one level of colour): fully opaque, GTK hands it to GNOME as an
- * opaque region, which GNOME draws without blending, rounded out to whole
- * pixels; at 150% that made the content's top and bottom edges one pixel
- * taller than the sidebar's (26.12-testing.506, Ivan's 4K). */
+/* The content stays opaque. Drawn at 99.6% (26.12-testing.506, for the
+ * edges at 150%), the desktop behind it showed through, sharp, in the
+ * dark theme (27.0-1T41, Ivan's Settings): XeeonOS Shell draws the glass
+ * only under the sidebar, and at a fractional scale it also sets the
+ * window to 254 of 255 (see _blend in desktop/shell/extension.js), which
+ * already makes GNOME blend the content's edges. */
 window.xeeonos-glass .content-pane {
-  background-color: color-mix(in srgb, var(--window-bg-color) 99.6%, transparent);
+  background-color: var(--window-bg-color);
 }
 
 window.xeeonos-glass .sidebar-pane {
