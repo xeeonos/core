@@ -1,7 +1,6 @@
 # The glass module for Flatpak applications (docs/desktop.md): a copy where
 # the sandbox can see it (it cannot see /usr), and the global override that
-# loads it and lets it read the user's glass settings and note the
-# applications with a sidebar. Every boot: a new version brings a new
+# loads it and lets it read the user's glass settings. Every boot: a new version brings a new
 # module, and `flatpak override` only adds what is missing, so an
 # administrator's own global overrides stay. /app/lib/gio/modules stays in
 # the path for applications that bring modules of their own.
@@ -24,8 +23,7 @@ ExecStart=/usr/bin/flatpak override --system \
     --filesystem=/var/lib/xeeonos/gio-modules:ro \
     --env=GTK_DATA_PREFIX=/var/lib/xeeonos/gtk3 \
     --filesystem=/var/lib/xeeonos/gtk3:ro \
-    --filesystem=xdg-config/xeeonos/glass:ro \
-    --filesystem=xdg-config/xeeonos/glass/seen:create
+    --filesystem=xdg-config/xeeonos/glass:ro
 
 [Install]
 WantedBy=multi-user.target

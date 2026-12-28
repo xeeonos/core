@@ -478,11 +478,6 @@ msgstr ""
 msgid "_Try Again"
 msgstr ""
 
-#: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:178
-msgctxt "apps"
-msgid "None yet"
-msgstr ""
-
 #: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:219
 msgid "Off while High Contrast is on (Accessibility)"
 msgstr ""
@@ -535,16 +530,6 @@ msgstr ""
 
 #: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:275
 msgid "Only in apps designed for GNOME"
-msgstr ""
-
-#: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:280
-msgid "Apps Designed for GNOME"
-msgstr ""
-
-#: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:282
-msgid ""
-"Apps with a sidebar appear here the first time they show it. Turn an app off "
-"if its sidebar looks wrong."
 msgstr ""
 
 #: desktop/gnome-control-center/panels/xeeonos/xe-glass.c:309
