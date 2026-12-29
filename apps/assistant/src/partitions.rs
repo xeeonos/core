@@ -936,11 +936,11 @@ mod tests {
         // Without translations the English texts come back, reworded.
         assert_eq!(
             translate_error("XeeonOS needs at least 24.0 GiB; the space chosen is 10.0 GiB"),
-            "XeeonOS needs at least 24.0 GiB; the space chosen is 10.0 GiB."
+            "XeeonOS requires at least 24.0 GiB, but the selected space is 10.0 GiB."
         );
         assert!(
             translate_error("125.0 GiB at 300.1 GiB would stay free: give it")
-                .starts_with("125.0 GiB would stay free")
+                .starts_with("125.0 GiB would remain unallocated")
         );
         assert_eq!(translate_error("something else"), "something else");
     }
