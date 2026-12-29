@@ -479,7 +479,7 @@ mod tests {
         assert_eq!(n.key, "restart rocm amdgpu");
         assert_eq!(
             n.body,
-            "Restart the computer to finish the changes to: rocm, amdgpu."
+            "Restart the computer to finish applying the changes to: rocm, amdgpu."
         );
         let n = note_for(
             None,
