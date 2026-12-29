@@ -1066,7 +1066,7 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "LOOK-XeeonOS Shell: menu live blur \(.*quick-settings" \
     --expect "LOOK-XeeonOS Shell: menu live blur \(.*datemenu-popover" \
     --expect "LOOK-XeeonOS Shell: bar veil while switching workspace" \
-    --expect "LOOK-XeeonOS Shell: light sidebar blur while workspaces slide" \
+    --expect "LOOK-XeeonOS Shell: light sidebar blur while workspaces slide, desktop icons left alone" \
     --expect "LOOK-XeeonOS Shell: overview glass on 1 monitors([^0-9]|$)" \
     --expect "FONT-JetBrainsMono-installed" \
     --expect "TERMINAL-ptyxis" \
