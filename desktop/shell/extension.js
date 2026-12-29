@@ -1185,16 +1185,59 @@ const AWAKE_MS = 1000;
 
 // Keeps the last picture of its actor, drawn again only when `interval`
 // milliseconds have passed since the last time, or after
-// refresh(). Clutter's own offscreen effect does the drawing; it would only
+// refresh(). Clutter's own offscreen effect does the drawing; it would
 // draw again whenever anything inside the actor changed.
+//
+// The picture can be cut to a box with round corners and made more
+// colourful (cut()) as it is put on the screen, at the screen's own size
+// however small the picture is: no second picture for that.
+const STILL_DECLARATIONS = `
+uniform vec2 start;
+uniform vec2 span;
+uniform vec4 box;
+uniform float radius;
+uniform float saturation;
+${GLASS_GLSL}
+`;
+const STILL_CODE = `
+if (box.z > 0.0) {
+    vec2 p = start + cogl_tex_coord_in[0].xy * span;
+    float inside = clamp(0.5 - xeeonos_box(p, box.xy, box.zw, radius), 0.0, 1.0);
+    float grey = dot(cogl_color_out.rgb, vec3(0.299, 0.587, 0.114));
+    cogl_color_out.rgb = clamp(mix(vec3(grey), cogl_color_out.rgb, saturation),
+        0.0, cogl_color_out.a);
+    cogl_color_out *= inside;
+}
+`;
+
 const StillPicture = GObject.registerClass(
-class StillPicture extends Clutter.OffscreenEffect {
+class StillPicture extends Clutter.ShaderEffect {
     constructor(interval) {
         super();
         this.interval = interval;
         this._stale = true;
         this._drawn = 0;
+        // Whole. Said, not left out: the uniforms of all these effects
+        // share one GPU program, and one never set has the last one's value
+        // (the calendar's glass came out cut like a window's).
+        this.cut(1, 1, 1, [0, 0, 0, 0], 0, 1);
         this._laterId = 0;
+    }
+
+    vfunc_get_static_snippet() {
+        return Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, STILL_DECLARATIONS, STILL_CODE);
+    }
+
+    // The actor is `width` x `height`, shown `zoom` times larger; `box`
+    // [x, y, width, height] and `radius` in the larger pixels.
+    cut(width, height, zoom, box, radius, saturation) {
+        const [startX, spanX] = offscreenSpan(width);
+        const [startY, spanY] = offscreenSpan(height);
+        this.set_uniform_float('start', 2, [startX * zoom, startY * zoom]);
+        this.set_uniform_float('span', 2, [spanX * zoom, spanY * zoom]);
+        this.set_uniform_float('box', 4, box);
+        this.set_uniform_float('radius', 1, [radius]);
+        this.set_uniform_float('saturation', 1, [saturation]);
     }
 
     refresh() {
@@ -1251,11 +1294,13 @@ function windowUnder(x, y, w, h) {
 
 // How often the live blur behind the dock and the menus is made again while
 // something moves under it, and the radius it is made with: what is under
-// the glass is drawn smaller first (4 times for the dock, 2 for the
+// the glass is drawn smaller first (about 8 times for the dock, 4 for the
 // menus), blurred with this radius and enlarged. It looks the same, for a
 // fraction of the pixels.
 const BACKDROP_MS = 50;
-const BACKDROP_RADIUS = 15;
+// Once a frame, however often it is shown in that frame.
+const EVERY_FRAME_MS = 5;
+const BACKDROP_RADIUS = 8;
 
 // GNOME blurs only behind sidebars that are straight on the screen: a
 // picture of windows turned by this many degrees (less than a pixel from
@@ -1265,27 +1310,58 @@ const BACKDROP_RADIUS = 15;
 // every sidebar.)
 const TILT = 0.02;
 
-// The live blur of what is under a rectangle of the screen (dock, menus).
-// Only the wallpaper is copied when no window is there, so that windows
-// elsewhere cost nothing; the pictures that slide, while workspaces switch.
-const Backdrop = GObject.registerClass(
-class Backdrop extends Clutter.Actor {
+// A blur made from a small copy: what is added to `copy` is drawn `shrink`
+// times smaller, blurred with BACKDROP_RADIUS and enlarged. `radius`: how
+// strong the blur looks.
+const SmallBlur = GObject.registerClass(
+class SmallBlur extends Clutter.Actor {
     constructor(radius) {
         super({reactive: false});
         this.radius = radius;
         this._shrink = radius / BACKDROP_RADIUS;
-        this._still = new StillPicture(BACKDROP_MS);
-        this.add_effect(this._still);
+        this.still = new StillPicture(BACKDROP_MS);
+        this.add_effect(this.still);
         this.set_scale(this._shrink, this._shrink);
         this._blur = new Clutter.Actor({reactive: false, clip_to_allocation: true});
         this._blur.add_effect(new Shell.BlurEffect({
             mode: Shell.BlurMode.ACTOR, radius: BACKDROP_RADIUS, brightness: 1,
         }));
         this.add_child(this._blur);
-        this._copy = new Clutter.Actor({reactive: false});
-        this._copy.set_scale(1 / this._shrink, 1 / this._shrink);
-        this._copy.rotation_angle_z = TILT;
-        this._blur.add_child(this._copy);
+        this.copy = new Clutter.Actor({reactive: false});
+        this.copy.set_scale(1 / this._shrink, 1 / this._shrink);
+        this._blur.add_child(this.copy);
+    }
+
+    // The part of `copy` to show: `w` x `h` pixels from `x`, `y`; its corner
+    // is at `px`, `py` in our parent. The blur reaches `radius` beyond it,
+    // so that its edges blur what is around it and not the clear outside.
+    show_part(x, y, w, h, px, py) {
+        const b = this.radius, k = this._shrink;
+        const W = Math.ceil((w + 2 * b) / k), H = Math.ceil((h + 2 * b) / k);
+        this.set_position(px - b, py - b);
+        if (this.width !== W || this.height !== H) {
+            this.set_size(W, H);
+            this._blur.set_size(W, H);
+            this.still.refresh();
+        }
+        this.copy.set_position(-(x - b) / k, -(y - b) / k);
+    }
+
+    // Only this box of the part, with round corners.
+    cut(x, y, w, h, radius, saturation) {
+        this.still.cut(this.width, this.height, this._shrink,
+            [x + this.radius, y + this.radius, w, h], radius, saturation);
+    }
+});
+
+// The live blur of what is under a rectangle of the screen (dock, menus).
+// Only the wallpaper is copied when no window is there, so that windows
+// elsewhere cost nothing; the pictures that slide, while workspaces switch.
+const Backdrop = GObject.registerClass(
+class Backdrop extends SmallBlur {
+    constructor(radius) {
+        super(radius);
+        this.copy.rotation_angle_z = TILT;
         this._kind = '';
         this._area = null;
         this._frame = new OncePerFrame(() => this._choose());
@@ -1335,23 +1411,14 @@ class Backdrop extends Clutter.Actor {
         this._dropIcons();
     }
 
-    // `x`, `y`, `w`, `h`: the rectangle on the stage; its top left corner
-    // is at `px`, `py` in our parent. The blur reaches `radius` beyond it, so
-    // that its edges blur what is around it and not the clear outside.
+    // `x`, `y`, `w`, `h`: the rectangle on the stage; `px`, `py`: its corner
+    // in our parent.
     place(x, y, w, h, px, py) {
-        const b = this.radius, k = this._shrink;
-        const W = Math.ceil((w + 2 * b) / k), H = Math.ceil((h + 2 * b) / k);
-        const area = `${x} ${y} ${w} ${h}`;
-        this.set_position(px - b, py - b);
-        if (area === this._area?.key)
+        this.show_part(x, y, w, h, px, py);
+        const key = `${x} ${y} ${w} ${h}`;
+        if (key === this._area?.key)
             return;
-        if (this.width !== W || this.height !== H) {
-            this.set_size(W, H);
-            this._blur.set_size(W, H);
-            this._still.refresh();
-        }
-        this._copy.set_position(-(x - b) / k, -(y - b) / k);
-        this._area = {key: area, x, y, w, h};
+        this._area = {key, x, y, w, h};
         this._choose();
     }
 
@@ -1365,14 +1432,13 @@ class Backdrop extends Clutter.Actor {
         const kind = sliding.length ? 'slide'
             : windowUnder(x - this.radius, y - this.radius,
                 w + 2 * this.radius, h + 2 * this.radius) ? 'windows' : 'wallpaper';
-        // The pictures of a switch are cheap (SidebarPictures), and
-        // all of them move in every frame.
-        this._still.interval = kind === 'slide' ? 0 : BACKDROP_MS;
+        // Everything moves in every frame of a switch.
+        this.still.interval = kind === 'slide' ? EVERY_FRAME_MS : BACKDROP_MS;
         if (kind === this._kind && kind !== 'slide')
             return;
         this._kind = kind;
         this._dropIcons();
-        this._copy.destroy_all_children();
+        this.copy.destroy_all_children();
         if (kind === 'slide') {
             for (const group of sliding) {
                 const m = Main.layoutManager.monitors[group.index];
@@ -1397,12 +1463,12 @@ class Backdrop extends Clutter.Actor {
                 this._icons.push(actor);
             }
         }
-        this._still.refresh();
+        this.still.refresh();
     }
 
     _add(source, x, y, width, height) {
         const clone = new Clutter.Clone({source, x, y, width, height});
-        this._copy.add_child(clone);
+        this.copy.add_child(clone);
         return clone;
     }
 
@@ -2318,149 +2384,304 @@ function offscreenSpan(length) {
 }
 
 // While GNOME moves pictures of windows around (workspaces sliding, the
-// overview), the blur behind their sidebars is not made again for every
-// picture in every frame.
-class SidebarPictures {
+// overview and the app grid opening or closing), its blur is the slow part:
+// made again at full size for every sidebar of every picture in every
+// frame. For that time each window carries a blur of ours, made from a
+// small copy (SmallBlur) of what is behind it, and GNOME's is left out
+// (STRAY). The windows themselves stay live, and the sidebars look the same.
+
+// GNOME's blur is left out behind surfaces turned by this many degrees: an
+// eighth of a pixel from one end of a window to the other (see TILT). A
+// little more in the overview, or its small thumbnails still count as
+// straight.
+const STRAY = 0.005;
+const STRAY_OVERVIEW = 0.012;
+// libadwaita's window corners.
+const WINDOW_RADIUS = 15;
+
+// The blur behind one window, inside its actor and below its surfaces, so
+// that every picture of the window has it. The window covers it but for
+// its sidebar.
+const WindowBackdrop = GObject.registerClass(
+class WindowBackdrop extends Clutter.Actor {
+    constructor(actor) {
+        super({name: 'xeeonosWindowBackdrop', reactive: false});
+        this.actor = actor;
+        this.win = actor.meta_window;
+        this._blur = new SmallBlur(SIDEBAR_BLUR[0]);
+        this.add_child(this._blur);
+        this._clones = new Map(); // what is behind -> its copy
+        actor.insert_child_below(this, null);
+    }
+
+    // `behind`: [{source, x, y, scale, clip}] from the bottom up, where they
+    // are seen from the window's frame, in the window's own pixels; `clip`:
+    // the only part to copy, in the source's. `overview`:
+    // where everything moves in every frame.
+    place(behind, overview) {
+        const {win} = this;
+        const frame = win.get_frame_rect(), buffer = win.get_buffer_rect();
+        this._blur.still.interval = overview ? EVERY_FRAME_MS : BACKDROP_MS;
+        // Again each time: a window may get new surfaces.
+        for (const child of surfaces(this.actor)) {
+            const stray = overview ? STRAY_OVERVIEW : STRAY;
+            if (child.rotation_angle_z !== stray)
+                child.rotation_angle_z = stray;
+        }
+        const area = Main.layoutManager.getWorkAreaForMonitor(win.get_monitor());
+        const f = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const radius = win.fullscreen || frame.height >= area.height ? 0 : WINDOW_RADIUS * f;
+        const shape = `${frame.x - buffer.x} ${frame.y - buffer.y} ${frame.width}x${frame.height} ${radius}`;
+        if (shape !== this._shape) {
+            this._shape = shape;
+            this.set_position(frame.x - buffer.x, frame.y - buffer.y);
+            this.set_size(frame.width, frame.height);
+            // One pixel inside the window: nothing beside its edge.
+            this._blur.show_part(0, 0, frame.width, frame.height, 0, 0);
+            this._blur.cut(1, 1, frame.width - 2, frame.height - 2,
+                Math.max(0, radius - 1), SIDEBAR_BLUR[1]);
+        }
+        const {copy} = this._blur;
+        const sources = new Set(behind.map(({source}) => source));
+        for (const [source, clone] of this._clones) {
+            if (!sources.has(source)) {
+                clone.destroy();
+                this._clones.delete(source);
+            }
+        }
+        let below = null;
+        for (const {source, x, y, scale, clip} of behind) {
+            let clone = this._clones.get(source);
+            if (!clone) {
+                clone = new Clutter.Clone({source});
+                if (source.get_parent() instanceof Meta.WindowActor)
+                    clone.rotation_angle_z = TILT;
+                copy.add_child(clone);
+                this._clones.set(source, clone);
+            }
+            if (clone.get_previous_sibling() !== below)
+                copy.set_child_above_sibling(clone, below);
+            below = clone;
+            // Moved without a new layout: this runs right before a frame.
+            clone.set({translation_x: x, translation_y: y, scale_x: scale, scale_y: scale});
+            if (clip)
+                clone.set_clip(...clip);
+        }
+    }
+
+    remove() {
+        for (const child of surfaces(this.actor))
+            child.rotation_angle_z = 0;
+        this.destroy();
+    }
+});
+
+// The surfaces of a window (all of its actor but our own).
+function surfaces(actor) {
+    return actor.get_children().filter(c => !(c instanceof WindowBackdrop));
+}
+
+class LightSidebars {
     constructor() {
-        this._groups = new Set();
-        this._tilted = new Set(); // window actors
-        this._straightId = 0;
-        // Workspaces sliding: each one is a picture of itself, made when
-        // it first comes in sight, and the windows below are not drawn.
+        this._groups = new Set(); // workspaces sliding, one per monitor
+        this._backdrops = new Map(); // window actor -> WindowBackdrop
+        this._endId = 0;
         Main.uiGroup.connectObject('child-added', (_g, actor) => {
             if (actor instanceof WorkspaceAnimation.MonitorGroup)
                 this._slide(actor);
         }, this);
-        // The overview opening, closing, changing workspace or going to the
-        // app grid: no blur until everything is in its place.
         const controls = Main.overview._overview?.controls;
-        for (const adjustment of [controls?._stateAdjustment, controls?._workspaceAdjustment]) {
-            adjustment?.connectObject('notify::value', () => {
+        this._adjustments = [controls?._stateAdjustment, controls?._workspaceAdjustment]
+            .filter(a => a);
+        for (const adjustment of this._adjustments) {
+            adjustment.connectObject('notify::value', () => {
                 if (Main.overview.visible)
-                    this._still();
+                    this._overviewMoves();
             }, this);
         }
-        this._adjustments = [controls?._stateAdjustment, controls?._workspaceAdjustment];
     }
 
     _slide(group) {
-        const stills = (group._workspaceGroups ?? []).map(workspace => {
-            const still = new Clutter.Actor({
-                name: 'xeeonosWorkspacePicture',
-                x: workspace.x, y: workspace.y,
-                width: group._monitor.width, height: group._monitor.height,
-            });
-            workspace.get_parent().insert_child_above(still, workspace);
-            workspace.hide();
-            return {workspace, still};
-        });
-        // A picture is made when its workspace comes in sight: at once when
-        // GNOME moves them, else before the first frame (a gesture that has
-        // not moved yet).
-        const sync = () => {
-            for (const {workspace, still} of stills) {
-                const x = group._container.x + workspace.x;
-                const y = group._container.y + workspace.y;
-                still.visible = Math.abs(x) < still.width && Math.abs(y) < still.height;
-                if (still.visible && !still.content)
-                    still.content = this._picture(group, workspace);
-            }
-        };
-        const first = new OncePerFrame(sync);
-        first.queue();
-        group.connectObject('notify::progress', sync, 'destroy', () => {
-            first.cancel();
-            this._groups.delete(group);
-            this._hideWindows();
-        }, this);
         this._groups.add(group);
-        this._hideWindows();
+        group.connectObject('destroy', () => {
+            this._groups.delete(group);
+            this._changed();
+        }, this);
+        this._changed();
         if (!this._logged) {
             this._logged = true;
-            console.log('XeeonOS Shell: workspaces slide as pictures');
+            console.log('XeeonOS Shell: light sidebar blur while workspaces slide');
         }
     }
 
-    // The picture of `workspace` (GNOME's group of window copies): the
-    // workspace alone on the stage, where it really is, painted as for a
-    // screenshot. Not one of Clutter's offscreen effects: GNOME 51 blurs the
-    // wrong thing behind a sidebar in those (it came out grey).
-    _picture(group, workspace) {
-        const {x, y, width, height} = group._monitor;
-        const alone = new Clutter.Clone({source: workspace, x, y, width, height});
-        const opacity = Main.uiGroup.opacity;
-        global.stage.add_child(alone);
-        Main.uiGroup.opacity = 0;
-        try {
-            alone.get_allocation_box(); // laid out now
-            return global.stage.paint_to_content(
-                new Mtk.Rectangle({x, y, width, height}),
-                global.display.get_monitor_scale(group.index), null,
-                Clutter.PaintFlag.NO_CURSORS);
-        } finally {
-            Main.uiGroup.opacity = opacity;
-            alone.destroy();
-        }
-    }
-
-    // Clear, not hidden: the pictures are copies of the windows in it. Not
-    // when a monitor keeps its windows during the switch.
-    _hideWindows() {
-        const covered = this._groups.size > 0 &&
-            this._groups.size === Main.layoutManager.monitors.length;
-        global.window_group.opacity = covered ? 0 : 255;
-    }
-
-    // Until nothing has moved for a moment, the sidebars show what is behind
-    // them without the blur (TILT).
-    _still() {
-        if (this._straightId)
-            GLib.source_remove(this._straightId);
-        this._straightId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
-            this._straightId = 0;
-            this._straighten();
+    // Until nothing has moved for a moment.
+    _overviewMoves() {
+        if (this._endId)
+            GLib.source_remove(this._endId);
+        this._endId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+            this._endId = 0;
+            this._changed();
             return GLib.SOURCE_REMOVE;
         });
-        if (this._tilted.size)
-            return;
-        for (const actor of global.get_window_actors()) {
-            // Only GTK applications have glass sidebars.
-            if (!actor.meta_window?.get_gtk_application_id())
-                continue;
-            this._tilted.add(actor);
-            actor.connectObject('destroy', () => this._tilted.delete(actor), this);
-            for (const child of actor.get_children())
-                child.rotation_angle_z = TILT;
+        if (!this._backdrops.size)
+            this._changed();
+    }
+
+    _changed() {
+        const sliding = this._groups.size > 0;
+        // The real windows are under the sliding pictures: not drawn (clear,
+        // not hidden: the pictures are copies of them). Not when a monitor
+        // keeps its windows during the switch.
+        global.window_group.opacity =
+            sliding && this._groups.size === Main.layoutManager.monitors.length ? 0 : 255;
+        const on = sliding || this._endId;
+        if (on && !this._on) {
+            this._on = true;
+            global.stage.connectObject('before-paint', () => this._place(), this);
+            this._place();
+        } else if (!on && this._on) {
+            this._on = false;
+            global.stage.disconnectObject(this);
+            for (const actor of [...this._backdrops.keys()])
+                this._drop(actor);
         }
     }
 
-    _straighten() {
-        for (const actor of this._tilted) {
-            actor.disconnectObject(this);
-            for (const child of actor.get_children())
-                child.rotation_angle_z = 0;
+    _drop(actor) {
+        actor.disconnectObject(this);
+        actor.meta_window?.disconnectObject(this);
+        this._backdrops.get(actor)?.remove();
+        this._backdrops.delete(actor);
+    }
+
+    // Each window's backdrop, and what is behind it now.
+    _place() {
+        const overview = this._groups.size === 0;
+        const shown = global.get_window_actors() // from the bottom up
+            .map(actor => overview ? this._inOverview(actor) : this._onDesktop(actor))
+            .filter(w => w);
+        const kept = new Set();
+        for (const [i, w] of shown.entries()) {
+            // Only GTK applications have glass sidebars.
+            if (!w.actor.meta_window.get_gtk_application_id())
+                continue;
+            kept.add(w.actor);
+            const behind = [...w.wallpaper];
+            for (const other of shown.slice(0, i)) {
+                if (!together(w, other))
+                    continue;
+                for (const source of surfaces(other.actor)) {
+                    behind.push({
+                        source,
+                        x: other.bx + source.x * other.scale,
+                        y: other.by + source.y * other.scale,
+                        scale: other.scale,
+                    });
+                }
+            }
+            this._backdrop(w.actor).place(behind.map(({source, x, y, scale, clip}) => ({
+                source, clip,
+                x: (x - w.x) / w.scale,
+                y: (y - w.y) / w.scale,
+                scale: scale / w.scale,
+            })), overview);
         }
-        this._tilted.clear();
+        for (const actor of [...this._backdrops.keys()]) {
+            if (!kept.has(actor))
+                this._drop(actor);
+        }
+    }
+
+    _backdrop(actor) {
+        let backdrop = this._backdrops.get(actor);
+        if (!backdrop) {
+            backdrop = new WindowBackdrop(actor);
+            this._backdrops.set(actor, backdrop);
+            // A closing window keeps its actor for a while, but has no
+            // monitor any more: nothing may be asked about it then.
+            actor.meta_window.connectObject('unmanaging', () => this._drop(actor), this);
+            actor.connectObject('destroy', () => this._backdrops.delete(actor), this);
+        }
+        return backdrop;
+    }
+
+    // Where a window is seen: its frame (`x`, `y`, `w`, `h`) and its actor
+    // (`bx`, `by`) on the stage, how much smaller, on which workspace, and
+    // the wallpaper behind it.
+    _onDesktop(actor) {
+        const win = actor.meta_window;
+        if (!win || win.get_monitor() < 0 || !win.showing_on_its_workspace())
+            return null;
+        const frame = win.get_frame_rect();
+        return {
+            actor, x: frame.x, y: frame.y, w: frame.width, h: frame.height,
+            bx: actor.x, by: actor.y, scale: 1,
+            workspace: win.is_on_all_workspaces() ? null : win.get_workspace(),
+            wallpaper: [{source: Main.layoutManager._backgroundGroup, x: 0, y: 0, scale: 1}],
+        };
+    }
+
+    _inOverview(actor) {
+        const win = actor.meta_window;
+        const preview = win?._delegate;
+        const clone = preview?.window_container?.get_children()
+            .find(c => c instanceof Clutter.Clone && c.source === actor);
+        if (!clone || win.get_monitor() < 0 || !clone.get_stage())
+            return null;
+        const [bx, by] = clone.get_transformed_position();
+        const [width] = clone.get_transformed_size();
+        const scale = width / actor.width;
+        if (!(scale > 0) || !Number.isFinite(bx + by))
+            return null;
+        const frame = win.get_frame_rect(), buffer = win.get_buffer_rect();
+        const wallpaper = [];
+        const glass = Main.layoutManager.overviewGroup.get_first_child();
+        if (glass?.name === 'xeeonosOverviewGlass')
+            wallpaper.push({source: glass, x: 0, y: 0, scale: 1});
+        // The workspace's picture of the wallpaper: only the work area.
+        const picture = preview._workspace?._background;
+        const [pw] = picture?.get_transformed_size() ?? [0];
+        const area = Main.layoutManager.getWorkAreaForMonitor(picture?._monitorIndex ?? 0);
+        if (pw > 0 && area) {
+            const [x, y] = picture.get_transformed_position();
+            const zoom = pw / area.width;
+            wallpaper.push({
+                source: Main.layoutManager._backgroundGroup,
+                x: x - area.x * zoom, y: y - area.y * zoom, scale: zoom,
+                clip: [area.x, area.y, area.width, area.height],
+            });
+        }
+        return {
+            actor, bx, by, scale,
+            x: bx + (frame.x - buffer.x) * scale, y: by + (frame.y - buffer.y) * scale,
+            w: frame.width * scale, h: frame.height * scale,
+            workspace: preview._workspace, wallpaper,
+        };
     }
 
     destroy() {
         Main.uiGroup.disconnectObject(this);
         for (const adjustment of this._adjustments)
-            adjustment?.disconnectObject(this);
+            adjustment.disconnectObject(this);
         for (const group of this._groups)
             group.disconnectObject(this);
         this._groups.clear();
-        this._hideWindows();
-        if (this._straightId)
-            GLib.source_remove(this._straightId);
-        this._straightId = 0;
-        this._straighten();
+        if (this._endId)
+            GLib.source_remove(this._endId);
+        this._endId = 0;
+        this._changed();
     }
+}
+
+// True when one of two windows can be seen behind the other.
+function together(a, b) {
+    return (!a.workspace || !b.workspace || a.workspace === b.workspace) &&
+        a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
 class SidebarBlur {
     constructor() {
-        this._pictures = new SidebarPictures();
+        this._light = new LightSidebars();
         global.compositor.set_background_blur_params(...SIDEBAR_BLUR);
         console.log(`XeeonOS Shell: window sidebars blurred by GNOME (radius ${SIDEBAR_BLUR[0]})`);
     }
@@ -2468,7 +2689,7 @@ class SidebarBlur {
     wallpaperChanged() {}
 
     destroy() {
-        this._pictures.destroy();
+        this._light.destroy();
         global.compositor.set_background_blur_params(...GNOME_BLUR);
     }
 }
