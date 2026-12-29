@@ -29,7 +29,7 @@ installer stays in English too: the installer translates it.
 
 ```sh
 desktop/gnome-control-center/po/update.sh
-tools/po-extract.py xctl xctl/po/xctl.pot $(grep -rl 'i18n::tr' xctl/crates --include=*.rs | grep -v i18n.rs | sort)
+tools/po-extract.py xctl xctl/po/xctl.pot $(grep -rlE 'i18n::tr|progress\.(step|detail)' xctl/crates --include=*.rs | grep -v i18n.rs | sort)
 (cd apps/assistant/po && python3 extract.py)
 for po in apps/assistant/po/*.po xctl/po/*.po; do
     msgmerge --update --backup=none "$po" "$(dirname "$po")"/*.pot

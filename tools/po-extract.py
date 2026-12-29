@@ -6,10 +6,11 @@
 
 Texts: the string literals in tr("..."), the constants in tr(NAME) (`const
 NAME: &str = "...";` in the same file), and the steps of the installer
-(progress.step("phase", "...") and progress.detail("..."), translated when
-shown). A `// Translators:` comment on one of the two lines before goes
-with the text. Rust strings are read as Rust does (xgettext reads them as
-C and keeps the spaces after a `\\` at the end of a line).
+(progress.step("phase", "...") and progress.detail("..."), and their
+_fill forms, translated when shown). A `// Translators:` comment on one of
+the two lines before goes with the text. Rust strings are read as Rust
+does (xgettext reads them as C and keeps the spaces after a `\\` at the
+end of a line).
 
 Then, for each language: msgmerge --update <language>.po <out.pot>
 """
@@ -52,8 +53,8 @@ def texts_of(path):
     found = []
     patterns = [
         r'(?<![A-Za-z_])tr(?:_word)?\(\s*"',
-        r'progress\.step\(\s*"[a-z-]*",\s*"',
-        r'progress\.detail\(\s*"',
+        r'progress\.step(?:_fill)?\(\s*"[a-z-]*",\s*"',
+        r'progress\.detail(?:_fill)?\(\s*"',
     ]
     for pattern in patterns:
         for m in re.finditer(pattern, src):

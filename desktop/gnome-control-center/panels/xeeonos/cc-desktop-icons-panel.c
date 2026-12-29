@@ -270,7 +270,7 @@ cc_desktop_icons_panel_init (CcDesktopIconsPanel *self)
     self->show = ADW_SWITCH_ROW (adw_switch_row_new ());
     adw_preferences_row_set_title (ADW_PREFERENCES_ROW (self->show), XE_("_Desktop Icons"));
     adw_preferences_row_set_use_underline (ADW_PREFERENCES_ROW (self->show), TRUE);
-    adw_action_row_set_subtitle (ADW_ACTION_ROW (self->show), XE_("Show the files and folders of the Desktop folder"));
+    adw_action_row_set_subtitle (ADW_ACTION_ROW (self->show), XE_("Shows the files and folders in your Desktop folder"));
     adw_preferences_group_add (ADW_PREFERENCES_GROUP (group), GTK_WIDGET (self->show));
     adw_preferences_page_add (ADW_PREFERENCES_PAGE (prefs), ADW_PREFERENCES_GROUP (group));
 
@@ -279,12 +279,12 @@ cc_desktop_icons_panel_init (CcDesktopIconsPanel *self)
     adw_preferences_group_set_title (ADW_PREFERENCES_GROUP (group), XE_("Icons"));
     self->size = combo_new (XE_("_Size"), NULL, size_labels);
     adw_preferences_group_add (ADW_PREFERENCES_GROUP (group), GTK_WIDGET (self->size));
-    self->layout = combo_new (XE_("_Layout"), XE_("How the icons are placed when you add or move one"), layout_labels);
+    self->layout = combo_new (XE_("_Layout"), XE_("How icons are arranged when you add or move them"), layout_labels);
     adw_preferences_group_add (ADW_PREFERENCES_GROUP (group), GTK_WIDGET (self->layout));
     self->order = combo_new (XE_("Sort _By"), NULL, order_labels);
     adw_preferences_group_add (ADW_PREFERENCES_GROUP (group), GTK_WIDGET (self->order));
     self->stacked = switch_new (self, group, "keep-stacked", XE_("_Group by Type"),
-                                XE_("Files of the same type are gathered in a stack"), NULL);
+                                XE_("Groups files of the same type into a stack"), NULL);
     adw_preferences_page_add (ADW_PREFERENCES_PAGE (prefs), ADW_PREFERENCES_GROUP (group));
 
     /* Special icons. */
@@ -293,7 +293,7 @@ cc_desktop_icons_panel_init (CcDesktopIconsPanel *self)
     self->home = switch_new (self, group, "show-home", XE_("_Home Folder"), NULL, "user-home-symbolic");
     self->trash = switch_new (self, group, "show-trash", XE_("_Trash"), NULL, "user-trash-symbolic");
     self->volumes = switch_new (self, group, "show-volumes", XE_("Drives and _USB Sticks"),
-                                XE_("They appear on the right side when you connect them"),
+                                XE_("Connected drives appear on the right side of the desktop"),
                                 "drive-removable-media-symbolic");
     adw_preferences_page_add (ADW_PREFERENCES_PAGE (prefs), ADW_PREFERENCES_GROUP (group));
 

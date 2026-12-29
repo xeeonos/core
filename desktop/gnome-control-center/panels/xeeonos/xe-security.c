@@ -87,7 +87,7 @@ ask_passwords (GtkWidget *any, const char *heading, const char *body, const char
         p->current = password_row (p, list, XE_("Current Password or Recovery Key"));
     if (new_password) {
         p->new1 = password_row (p, list, XE_("New Password"));
-        p->new2 = password_row (p, list, XE_("Repeat the New Password"));
+        p->new2 = password_row (p, list, XE_("Confirm the New Password"));
     }
     adw_alert_dialog_set_extra_child (p->dialog, list);
     adw_alert_dialog_add_responses (p->dialog, "cancel", XE_("_Cancel"), "ok", action, NULL);
@@ -141,7 +141,7 @@ static void
 show_recovery_key (GtkWidget *any, const char *key)
 {
     AdwDialog *dialog = adw_alert_dialog_new (XE_("Recovery Key"),
-                                              XE_("If the disk password is forgotten, this key opens the disk. Write it down and keep it somewhere safe: it is shown only now."));
+                                              XE_("If you forget the disk password, this key unlocks the disk. Write it down and keep it in a safe place: it will not be shown again."));
     GtkWidget *box, *label, *copy;
 
     box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
@@ -161,7 +161,7 @@ show_recovery_key (GtkWidget *any, const char *key)
                            (GClosureNotify) (void (*) (void)) g_free, 0);
     gtk_box_append (GTK_BOX (box), copy);
     adw_alert_dialog_set_extra_child (ADW_ALERT_DIALOG (dialog), box);
-    adw_alert_dialog_add_response (ADW_ALERT_DIALOG (dialog), "close", XE_("I Wrote It Down"));
+    adw_alert_dialog_add_response (ADW_ALERT_DIALOG (dialog), "close", XE_("I Saved the Key"));
     adw_dialog_present (dialog, any);
 }
 
@@ -178,7 +178,7 @@ encryption_done (gboolean ok, const char *out, const char *err, gpointer data)
         else
             xe_toast (GTK_WIDGET (e->password_group), XE_("Saved"));
     } else if (!xe_cancelled (err)) {
-        g_autofree char *why = xe_error_text (err, XE_("It did not work."));
+        g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
         xe_alert (GTK_WIDGET (e->page), XE_("Nothing was changed"), why);
     }
     encryption_refresh (e);
@@ -243,11 +243,11 @@ password_switched (Encryption *e)
     e->loading = FALSE;
     if (on)
         ask_passwords (GTK_WIDGET (e->page), XE_("Ask for a Password at Startup?"),
-                       XE_("The disk password is asked at every start, before anything else. A recovery key is shown once: it opens the disk if the password is forgotten."),
+                       XE_("The disk password will be asked for at every startup, before the system starts. A recovery key will be shown once: it unlocks the disk if you forget the password."),
                        XE_("_Turn On"), FALSE, TRUE, password_on_given, e);
     else
         ask_passwords (GTK_WIDGET (e->page), XE_("Start Without a Password?"),
-                       XE_("The disk stays encrypted, but it opens by itself: anyone with this computer can read your files. The recovery key stops working."),
+                       XE_("The disk stays encrypted, but it is unlocked automatically at startup: anyone with physical access to this computer can read your files. The current recovery key will stop working."),
                        XE_("_Turn Off"), TRUE, FALSE, password_off_given, e);
 }
 
@@ -255,7 +255,7 @@ static void
 change_clicked (Encryption *e)
 {
     ask_passwords (GTK_WIDGET (e->page), XE_("Change the Disk Password"),
-                   XE_("A new recovery key comes with it: the old one stops working."),
+                   XE_("A new recovery key will also be created, and the old one will stop working."),
                    XE_("_Change"), TRUE, TRUE, change_given, e);
 }
 
@@ -263,7 +263,7 @@ static void
 key_clicked (Encryption *e)
 {
     ask_passwords (GTK_WIDGET (e->page), XE_("New Recovery Key?"),
-                   XE_("The old recovery key stops working. The password stays the same."),
+                   XE_("The old recovery key will stop working. The password does not change."),
                    XE_("_Make a New Key"), TRUE, FALSE, change_given, e);
 }
 
@@ -279,7 +279,7 @@ tpm_switched (Encryption *e)
     e->loading = FALSE;
     if (on) {
         ask_passwords (GTK_WIDGET (e->page), XE_("Unlock Automatically?"),
-                       XE_("The security chip of this computer (TPM) opens the disk by itself, as long as Secure Boot is unchanged. The password and the recovery key keep working."),
+                       XE_("The disk will be unlocked automatically by this computer's security chip (TPM), as long as the Secure Boot configuration does not change. The password and the recovery key still work."),
                        XE_("_Turn On"), TRUE, FALSE, tpm_on_given, e);
     } else {
         const char *args[] = { "encryption", "tpm", "off", NULL };
@@ -311,9 +311,9 @@ encryption_state (JsonObject *state, gpointer data)
     gtk_widget_set_visible (e->key_row, e->password_on);
     gtk_widget_set_sensitive (GTK_WIDGET (e->tpm_group), known && e->password_on && (possible || e->tpm_on));
     if (!possible && !e->tpm_on)
-        adw_action_row_set_subtitle (ADW_ACTION_ROW (e->tpm_row), XE_("Needs a TPM 2.0 chip and Secure Boot on."));
+        adw_action_row_set_subtitle (ADW_ACTION_ROW (e->tpm_row), XE_("Requires a TPM 2.0 chip and Secure Boot."));
     else
-        adw_action_row_set_subtitle (ADW_ACTION_ROW (e->tpm_row), XE_("Needs the password on and Secure Boot on."));
+        adw_action_row_set_subtitle (ADW_ACTION_ROW (e->tpm_row), XE_("Requires the disk password and Secure Boot to be on."));
     g_object_unref (e->page);
 }
 
@@ -334,12 +334,12 @@ xe_encryption_page_new (void)
     e->page = xe_page_new (XE_("Disk Encryption"), "xeeonos-encryption", &prefs);
     g_object_set_data_full (G_OBJECT (e->page), "xe-encryption", e, g_free);
     /* As GNOME\'s own pages: what the page is about, at its top. */
-    adw_preferences_page_set_description (prefs, XE_("Your files are always encrypted. With a password, nobody can read them without it, not even with the disk in another computer."));
+    adw_preferences_page_set_description (prefs, XE_("The disk is always encrypted. With a password at startup, nobody can read your files without it, not even by moving the disk to another computer."));
 
     group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     row = adw_action_row_new ();
     adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), XE_("This disk is not encrypted"));
-    adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("It was installed before encryption existed: reinstall to encrypt it."));
+    adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("It was installed with an older version of XeeonOS without encryption. Reinstall XeeonOS to encrypt it."));
     adw_preferences_group_add (group, row);
     e->not_encrypted = GTK_WIDGET (group);
     gtk_widget_set_visible (e->not_encrypted, FALSE);
@@ -347,11 +347,11 @@ xe_encryption_page_new (void)
 
     e->password_group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (e->password_group, XE_("Password"));
-    adw_preferences_group_set_description (e->password_group, XE_("Changing it asks for the password of an administrator."));
+    adw_preferences_group_set_description (e->password_group, XE_("Changing this setting requires an administrator password."));
     row = adw_switch_row_new ();
     adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), XE_("Ask for the _Password at Startup"));
     adw_preferences_row_set_use_underline (ADW_PREFERENCES_ROW (row), TRUE);
-    adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("The recovery key opens the disk too."));
+    adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("The recovery key can also unlock the disk."));
     e->password_row = ADW_SWITCH_ROW (row);
     g_signal_connect_swapped (row, "notify::active", G_CALLBACK (password_switched), e);
     adw_preferences_group_add (e->password_group, row);
@@ -371,7 +371,7 @@ xe_encryption_page_new (void)
 
     e->tpm_group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (e->tpm_group, XE_("Unlock With This Computer"));
-    adw_preferences_group_set_description (e->tpm_group, XE_("The security chip (TPM) opens the disk by itself, as long as Secure Boot does not change. The password and the recovery key keep working."));
+    adw_preferences_group_set_description (e->tpm_group, XE_("The disk is unlocked automatically by the security chip (TPM), as long as the Secure Boot configuration does not change. The password and the recovery key still work."));
     row = adw_switch_row_new ();
     adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), XE_("Unlock _Automatically"));
     adw_preferences_row_set_use_underline (ADW_PREFERENCES_ROW (row), TRUE);
@@ -408,7 +408,7 @@ port_done (gboolean ok, const char *out, const char *err, gpointer data)
 
     if (!ok) {
         if (!xe_cancelled (err)) {
-            g_autofree char *why = xe_error_text (err, XE_("It did not work."));
+            g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
             xe_alert (GTK_WIDGET (job->f->page), XE_("Could not change the firewall"), why);
         }
         g_ptr_array_set_size (job->todo, 0);
@@ -481,7 +481,7 @@ close_clicked (GtkWidget *button, Firewall *f)
     c->udp = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (button), "xe-udp"));
     g_object_set_data_full (G_OBJECT (f->page), "xe-closing", c, (GDestroyNotify) closing_free);
     heading = g_strdup_printf (XE_("Close Port %s?"), c->number);
-    xe_confirm (GTK_WIDGET (f->page), heading, XE_("Other computers will no longer be able to connect to it."),
+    xe_confirm (GTK_WIDGET (f->page), heading, XE_("Other computers will no longer be able to connect through this port."),
                 XE_("_Close Port"), TRUE, G_CALLBACK (close_confirmed), c);
 }
 
@@ -523,7 +523,7 @@ open_clicked (Firewall *f)
 
     o->f = f;
     o->dialog = ADW_ALERT_DIALOG (adw_alert_dialog_new (XE_("Open a Port"),
-                                                        XE_("Other computers can then connect to this one on it. Open only the ports of programs you trust.")));
+                                                        XE_("Other computers will be able to connect to this one through this port. Only open ports for programs you trust.")));
     list = gtk_list_box_new ();
     gtk_list_box_set_selection_mode (GTK_LIST_BOX (list), GTK_SELECTION_NONE);
     gtk_widget_add_css_class (list, "boxed-list");
@@ -600,7 +600,7 @@ firewall_state (JsonObject *state, gpointer data)
         const char *owner = port_owner (number, state);
         g_autofree char *title = g_strdup_printf ("%s %s", number,
                                                   bits == 3 ? XE_("TCP and UDP") : bits == 1 ? "TCP" : "UDP");
-        GtkWidget *row = xe_row (title, owner ? owner : XE_("Opened by hand"), NULL);
+        GtkWidget *row = xe_row (title, owner ? owner : XE_("Opened manually"), NULL);
         GtkWidget *close;
 
         adw_preferences_group_add (f->ports, row);
@@ -652,7 +652,7 @@ firewall_state (JsonObject *state, gpointer data)
         shown++;
     }
     if (order->len == 0 && shown == 0)
-        adw_preferences_group_add (f->ports, xe_row (XE_("None"), XE_("Nothing can connect to this computer from outside."), NULL));
+        adw_preferences_group_add (f->ports, xe_row (XE_("None"), XE_("All incoming connections to this computer are blocked."), NULL));
     g_object_unref (f->page);
 }
 
@@ -673,11 +673,11 @@ xe_firewall_page_new (void)
     f->page = xe_page_new (XE_("Firewall"), "xeeonos-firewall", &prefs);
     g_object_set_data_full (G_OBJECT (f->page), "xe-firewall", f, g_free);
     /* As GNOME\'s own pages: what the page is about, at its top. */
-    adw_preferences_page_set_description (prefs, XE_("Closed to connections from other computers, except on the ports open here. Connections that this computer starts always work."));
+    adw_preferences_page_set_description (prefs, XE_("Incoming connections are blocked, except on the ports listed here. Outgoing connections are always allowed."));
 
     group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_add (group, xe_row (XE_("The firewall is off"),
-                                              XE_("Restart the computer: it is turned on at every start."),
+                                              XE_("Restart the computer to turn it back on. The firewall is turned on at every startup."),
                                               "dialog-warning-symbolic"));
     f->off = GTK_WIDGET (group);
     gtk_widget_set_visible (f->off, FALSE);
@@ -685,7 +685,7 @@ xe_firewall_page_new (void)
 
     f->ports = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (f->ports, XE_("Open Ports"));
-    adw_preferences_group_set_description (f->ports, XE_("Changing them asks for the password of an administrator."));
+    adw_preferences_group_set_description (f->ports, XE_("Changing these settings requires an administrator password."));
     content = adw_button_content_new ();
     adw_button_content_set_icon_name (ADW_BUTTON_CONTENT (content), "list-add-symbolic");
     adw_button_content_set_label (ADW_BUTTON_CONTENT (content), XE_("_Open a Port…"));

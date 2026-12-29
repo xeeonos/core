@@ -88,7 +88,7 @@ pub(super) fn disable(args: &[String]) -> Result<()> {
             }));
         } else {
             let (title, question) = if specials.is_empty() {
-                (tr("Extensions that need it"), text.clone())
+                (tr("Extensions that depend on it"), text.clone())
             } else {
                 (
                     tr("Special extension"),
@@ -98,7 +98,7 @@ pub(super) fn disable(args: &[String]) -> Result<()> {
                 )
             };
             if !crate::ui::yes_no(&title, &question, !specials.is_empty())? {
-                println!("Nothing changed.");
+                println!("No changes were made.");
                 return Ok(());
             }
         }

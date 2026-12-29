@@ -47,7 +47,7 @@ system_state (JsonObject *state, gpointer data)
     snapshots = xe_arr (state, "snapshots");
     if (snapshots != NULL) {
         guint n = json_array_get_length (snapshots);
-        g_autofree char *text = n == 0 ? g_strdup (XE_("None yet: one is taken before every update"))
+        g_autofree char *text = n == 0 ? g_strdup (XE_("None yet. One is created automatically before each update"))
                                        : g_strdup_printf (g_dngettext (XE_DOMAIN, "%u snapshot", "%u snapshots", n), n);
         adw_action_row_set_subtitle (ADW_ACTION_ROW (rows->snapshots_row), text);
     }
@@ -55,7 +55,7 @@ system_state (JsonObject *state, gpointer data)
     if (state != NULL)
         adw_action_row_set_subtitle (ADW_ACTION_ROW (rows->health_row),
                                      health != NULL && json_array_get_length (health) > 0
-                                         ? XE_("There is a problem: open for details")
+                                         ? XE_("A problem was found. Click for details.")
                                          : XE_("In good shape"));
     g_object_unref (panel);
 }
@@ -97,14 +97,14 @@ xeeonos_system_panel_extend (CcPanel *panel, GtkWidget *about_row)
     /* Before the arrow, as GNOME places indicators. */
     xe_row_add_suffix_first (ADW_ACTION_ROW (rows->updates_row), dot);
     adw_preferences_group_add (top, rows->updates_row);
-    rows->extensions_row = xe_link_row (XE_("_Extensions"), XE_("Software added on top of the system"),
+    rows->extensions_row = xe_link_row (XE_("_Extensions"), XE_("Optional software that adds features to the system"),
                                         "application-x-addon-symbolic", "xeeonos-extensions");
     adw_preferences_group_add (top, rows->extensions_row);
     adw_preferences_page_insert (prefs, top, 0);
 
     /* Taking care of the system, after GNOME's rows. */
     care = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
-    rows->snapshots_row = xe_link_row (XE_("S_napshots"), XE_("Copies of settings and files, before every update"),
+    rows->snapshots_row = xe_link_row (XE_("S_napshots"), XE_("Copies of settings and files, created before each update"),
                                        "document-open-recent-symbolic", "xeeonos-snapshots");
     adw_preferences_group_add (care, rows->snapshots_row);
     rows->health_row = xe_link_row (XE_("Disk _Health"), XE_("Checked every day"), "drive-harddisk-symbolic",
@@ -147,11 +147,11 @@ privacy_state (JsonObject *state, gpointer data)
         if (!xe_bool (enc, "encrypted", FALSE))
             text = XE_("Not encrypted");
         else if (xe_bool (enc, "password", FALSE) && xe_bool (enc, "tpm", FALSE))
-            text = XE_("Password at startup · unlocked by this computer");
+            text = XE_("Password at startup · unlocked automatically by this computer");
         else if (xe_bool (enc, "password", FALSE))
             text = XE_("Password at startup");
         else
-            text = XE_("Encrypted, no password at startup");
+            text = XE_("Encrypted · no password at startup");
         adw_action_row_set_subtitle (ADW_ACTION_ROW (enc_row), text);
     }
     if (fw_row != NULL && fw != NULL) {
@@ -162,7 +162,7 @@ privacy_state (JsonObject *state, gpointer data)
         if (!xe_bool (fw, "active", FALSE))
             text = g_strdup (XE_("Off"));
         else if (n == 0)
-            text = g_strdup (XE_("Closed to other computers"));
+            text = g_strdup (XE_("Incoming connections blocked"));
         else
             text = g_strdup_printf (g_dngettext (XE_DOMAIN, "Closed · %u port open", "Closed · %u ports open", n), n);
         adw_action_row_set_subtitle (ADW_ACTION_ROW (fw_row), text);
@@ -282,7 +282,7 @@ add_browser_connectors (AdwPreferencesPage *prefs)
     adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), XE_("_Flatpak App Connections"));
     adw_preferences_row_set_use_underline (ADW_PREFERENCES_ROW (row), TRUE);
     adw_action_row_set_subtitle (ADW_ACTION_ROW (row),
-                                 XE_("Compatible Flatpak browsers can talk to installed Flatpak apps, for example password managers."));
+                                 XE_("Allows compatible Flatpak browsers to communicate with installed Flatpak apps, such as password managers."));
     adw_switch_row_set_active (ADW_SWITCH_ROW (row), connectors_on (apps));
     g_signal_connect (row, "notify::active", G_CALLBACK (connectors_toggled), NULL);
     adw_preferences_group_add (group, row);
@@ -336,8 +336,8 @@ hibernate_applied (gboolean ok, const char *out, const char *err, gpointer data)
 
     gtk_widget_set_sensitive (row, TRUE);
     if (!ok && !xe_cancelled (err)) {
-        g_autofree char *why = xe_error_text (err, XE_("It did not work."));
-        xe_alert (row, XE_("Could not change it"), why);
+        g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
+        xe_alert (row, XE_("Could not change the setting"), why);
     }
     /* Show what is in place now (the reference goes to the callback). */
     xe_state (hibernate_state, row);
@@ -379,9 +379,9 @@ hibernate_state (JsonObject *state, gpointer data)
         adw_combo_row_set_selected (row, best);
         g_object_set_data (G_OBJECT (row), "xe-loading", NULL);
         if (!xe_bool (h, "possible", TRUE) && hours > 0)
-            adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("This computer cannot hibernate now (not enough room for it): it only suspends."));
+            adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("Hibernation is not available because there is not enough free disk space. The computer will suspend instead."));
         else
-            adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("Saves everything to the disk and powers off: nothing is lost if the battery runs out."));
+            adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("Saves your session to the disk and powers off, so nothing is lost if the battery runs out."));
     }
     g_object_unref (row);
 }
@@ -446,7 +446,7 @@ xeeonos_power_panel_extend (CcPanel *panel)
 
     group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (group, XE_("Hibernation"));
-    adw_preferences_group_set_description (group, XE_("Changing it asks for the password of an administrator."));
+    adw_preferences_group_set_description (group, XE_("Changing this setting requires an administrator password."));
     adw_preferences_group_add (group, row);
     /* The first page ("General"): it is the only one shown on computers
      * without a battery, where GNOME moves the "Power Saving" groups into
@@ -540,7 +540,7 @@ about_sealed (gboolean ok, const char *out, const char *err, gpointer data)
     GtkWidget *tag = g_object_get_data (G_OBJECT (row), "xe-tag");
 
     adw_action_row_set_subtitle (ADW_ACTION_ROW (row),
-                                 ok ? XE_("Sealed and verified: read-only and checked at every start")
+                                 ok ? XE_("Sealed and verified: read-only and checked at every startup")
                                     : XE_("Not sealed (a development build, or the live system)"));
     gtk_widget_set_visible (tag, ok);
     g_object_unref (row);
@@ -561,7 +561,7 @@ about_state (JsonObject *state, gpointer data)
                                      g_strcmp0 (channel, "stable") == 0    ? XE_("Stable")
                                      : g_strcmp0 (channel, "testing") == 0 ? XE_("Testing")
                                      : channel != NULL                     ? channel
-                                                                           : XE_("None (a development build)"));
+                                                                           : XE_("None (development build)"));
         adw_action_row_set_subtitle (ADW_ACTION_ROW (rows->snapshot), snapshot ? snapshot : "—");
         adw_action_row_set_subtitle (ADW_ACTION_ROW (rows->packages), count);
     }
@@ -674,7 +674,7 @@ xeeonos_secure_shell_get (AdwSwitchRow *row)
     xe_init ();
     gtk_widget_set_sensitive (GTK_WIDGET (row), FALSE);
     adw_action_row_set_subtitle (ADW_ACTION_ROW (row),
-                                 XE_("Access this computer from the network with SSH. Turning it on also opens port 22 in the firewall."));
+                                 XE_("Allows access to this computer from the network via SSH. Turning it on also opens port 22 in the firewall."));
     xe_state (ssh_state, g_object_ref (row));
 }
 
@@ -684,7 +684,7 @@ ssh_applied (gboolean ok, const char *out, const char *err, gpointer data)
     AdwSwitchRow *row = data;
 
     if (!ok && !xe_cancelled (err)) {
-        g_autofree char *why = xe_error_text (err, XE_("It did not work."));
+        g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
         xe_alert (GTK_WIDGET (row), XE_("Could not change the SSH server"), why);
     }
     xe_state (ssh_state, row);
@@ -744,7 +744,7 @@ xeeonos_multitasking_panel_extend (CcPanel *panel)
     adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), XE_("Show Workspace When _Switching"));
     adw_preferences_row_set_use_underline (ADW_PREFERENCES_ROW (row), TRUE);
     adw_action_row_set_subtitle (ADW_ACTION_ROW (row),
-                                 XE_("Briefly shows which workspace you are on, above the dock"));
+                                 XE_("Briefly shows the current workspace above the dock"));
     settings = g_settings_new (DESKTOP_SCHEMA);
     g_settings_bind (settings, "workspace-popup", row, "active", G_SETTINGS_BIND_DEFAULT);
     g_object_set_data_full (G_OBJECT (row), "xe-settings", settings, g_object_unref);

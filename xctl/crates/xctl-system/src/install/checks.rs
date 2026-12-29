@@ -74,25 +74,29 @@ pub fn shown(c: &Check) -> (String, String) {
         _ => c.title.to_string(),
     };
     let text = match c.key {
-        "uefi-ok" => tr("The computer started in UEFI mode."),
+        "uefi-ok" => tr("The computer was started in UEFI mode."),
         "uefi-error" => tr(
-            "The computer started in legacy BIOS mode: XeeonOS needs UEFI. Turn on UEFI in the firmware settings (and turn off CSM or Legacy), then start the installation medium again.",
+            "The computer was started in legacy BIOS mode, but XeeonOS requires UEFI. Enable UEFI in the firmware settings (and disable CSM or Legacy mode), then start the computer from the installation medium again.",
         ),
-        "secureboot-on" => tr("On."),
+        "secureboot-on" => tr("Enabled."),
         "secureboot-setup" => tr(
-            "In setup mode: the keys of XeeonOS are enrolled at the first start, and Secure Boot turns on.",
+            "In setup mode. The XeeonOS keys will be enrolled at the first startup and Secure Boot will be enabled.",
         ),
-        "secureboot-off" => tr("Off. XeeonOS works without it; it can be turned on later."),
-        "memory-error" => tr("{gb} GB: XeeonOS needs at least 2 GB of memory."),
-        "memory-warning" => tr("{gb} GB: XeeonOS works, but 4 GB or more are recommended."),
+        "secureboot-off" => {
+            tr("Disabled. It is not required to install XeeonOS, and you can enable it later.")
+        }
+        "memory-error" => tr("{gb} GB. XeeonOS requires at least 2 GB of memory."),
+        "memory-warning" => tr("{gb} GB. XeeonOS will work, but 4 GB or more is recommended."),
         "memory-ok" => tr("{gb} GB."),
-        "disks-ok" => tr("Disks found: {n}; none reports problems."),
+        "disks-ok" => tr("Disks found: {n}. No problems reported."),
         "disks-warning" => tr(
-            "{disks}: reports that it is failing (SMART). Better not to install on it, and to copy its files somewhere safe.",
+            "{disks}: the disk reports that it is failing (SMART). Do not install XeeonOS on it, and back up its files as soon as possible.",
         ),
-        "power-mains" => tr("Charger connected (battery {level}%)."),
-        "power-ok" => tr("Battery {level}%."),
-        "power-warning" => tr("Battery {level}%: connect the charger before installing."),
+        "power-mains" => tr("Charger connected (battery at {level}%)."),
+        "power-ok" => tr("Battery at {level}%."),
+        "power-warning" => {
+            tr("Battery at {level}%. Connect the charger before you start the installation.")
+        }
         _ => return (title, c.text.clone()),
     };
     let value = |k: &str| match &c.values[k] {
@@ -114,11 +118,9 @@ fn uefi() -> Check {
         key: if ok { "uefi-ok" } else { "uefi-error" },
         values: json!({}),
         text: if ok {
-            "The computer started in UEFI mode.".into()
+            "The computer was started in UEFI mode.".into()
         } else {
-            "The computer started in legacy BIOS mode: XeeonOS needs UEFI. Turn on UEFI \
-             in the firmware settings (and turn off CSM or Legacy), then start the \
-             installation medium again."
+            "The computer was started in legacy BIOS mode, but XeeonOS requires UEFI. Enable UEFI in the firmware settings (and disable CSM or Legacy mode), then start the computer from the installation medium again."
                 .into()
         },
     }
@@ -132,10 +134,9 @@ fn secure_boot() -> Check {
         secureboot::State::Off => "secureboot-off",
     };
     let text = match state {
-        secureboot::State::On => "On.".to_string(),
+        secureboot::State::On => "Enabled.".to_string(),
         secureboot::State::Setup => {
-            "In setup mode: the keys of XeeonOS are enrolled at the first start, and \
-             Secure Boot turns on."
+            "In setup mode. The XeeonOS keys will be enrolled at the first startup and Secure Boot will be enabled."
                 .to_string()
         }
         secureboot::State::Off => {
@@ -269,9 +270,9 @@ fn power() -> Option<Check> {
             key: if mains { "power-mains" } else { "power-ok" },
             values: json!({"level": level}),
             text: if mains {
-                format!("Charger connected (battery {level}%).")
+                format!("Charger connected (battery at {level}%).")
             } else {
-                format!("Battery {level}%.")
+                format!("Battery at {level}%.")
             },
         }
     } else {
@@ -281,7 +282,9 @@ fn power() -> Option<Check> {
             level: Level::Warning,
             key: "power-warning",
             values: json!({"level": level}),
-            text: format!("Battery {level}%: connect the charger before installing."),
+            text: format!(
+                "Battery at {level}%. Connect the charger before you start the installation."
+            ),
         }
     })
 }

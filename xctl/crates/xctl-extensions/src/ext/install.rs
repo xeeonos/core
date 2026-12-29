@@ -63,7 +63,7 @@ pub(super) fn install(args: &[String]) -> Result<()> {
                 .replace("{name}", &name.to_string()),
             true,
         )? {
-            println!("Nothing changed.");
+            println!("No changes were made.");
             return Ok(());
         }
     }

@@ -388,7 +388,7 @@ cc_dock_panel_init (CcDockPanel *self)
     row = adw_switch_row_new ();
     adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), XE_("Show _Indicators for Open Apps"));
     adw_preferences_row_set_use_underline (ADW_PREFERENCES_ROW (row), TRUE);
-    adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("A dot under the apps that are running."));
+    adw_action_row_set_subtitle (ADW_ACTION_ROW (row), XE_("Shows a dot under apps that are running."));
     self->indicators = ADW_SWITCH_ROW (row);
     adw_preferences_group_add (ADW_PREFERENCES_GROUP (group), row);
 

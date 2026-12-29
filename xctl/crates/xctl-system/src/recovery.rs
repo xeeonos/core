@@ -116,14 +116,12 @@ fn restart_into_recovery(yes: bool) -> Result<()> {
         && !ui::yes_no(
             &tr("Recovery"),
             &tr(
-                "Restart into Recovery now?\n\nRecovery can reinstall XeeonOS, go back to the \
-             previous version, change the network settings, open a shell or erase \
-             everything.",
+                "Restart into Recovery now?\n\nFrom Recovery you can reinstall XeeonOS, go back to the previous version, change the network settings, open a shell or erase all data.",
             ),
             true,
         )?
     {
-        println!("Nothing changed.");
+        println!("No changes were made.");
         return Ok(());
     }
     let list = output("bootctl", &["list", "--json=short"])?;
@@ -209,7 +207,7 @@ fn menu() -> Result<()> {
     loop {
         let chosen = ui::menu(
             &tr("Recovery"),
-            &tr("What do you want to do?"),
+            &tr("Select an option:"),
             &items,
             last.as_deref(),
         )?;
@@ -218,7 +216,7 @@ fn menu() -> Result<()> {
         if let Err(e) = perform(&name, false, unlocked.as_deref()) {
             ui::message(
                 &tr("Recovery"),
-                &tr("It did not work:\n\n{error}").replace("{error}", &e.to_string()),
+                &tr("The operation failed:\n\n{error}").replace("{error}", &e.to_string()),
             )?;
         }
         last = Some(name);
@@ -255,7 +253,7 @@ fn unlock() -> Result<Option<String>> {
         last = Some(user.clone());
         let Some(password) = ui::password(
             &tr("Recovery"),
-            &tr("The password of {user}, an administrator of this computer:")
+            &tr("Enter the password of {user}, an administrator of this computer:")
                 .replace("{user}", &user.to_string()),
         )?
         else {
@@ -287,7 +285,10 @@ fn perform(action: &str, yes: bool, unlocked: Option<&str>) -> Result<()> {
             if !boot::rollback_done(&args)? {
                 return Ok(());
             }
-            offer_reboot(yes, &tr("Done. Restart now to start the previous version?"))
+            offer_reboot(
+                yes,
+                &tr("The previous version will start at the next restart. Restart now?"),
+            )
         }
         "restore" => crate::snapshots::screen(),
         "network" => crate::network::screen().map(|_| ()),
@@ -308,9 +309,7 @@ fn reinstall(yes: bool) -> Result<()> {
         && !ui::yes_no(
             &tr("Reinstall XeeonOS"),
             &tr(
-                "The system files of this version are sealed and intact.\n\nDownload the \
-             newest version of XeeonOS and install it? Users, files and settings stay. \
-             This needs the network.",
+                "The system files of this version are sealed and intact.\n\nDownload and install the latest version of XeeonOS? Users, files and settings are kept. An Internet connection is required.",
             ),
             false,
         )?
@@ -324,12 +323,15 @@ fn reinstall(yes: bool) -> Result<()> {
         if !yes {
             ui::message(
                 &tr("Reinstall XeeonOS"),
-                &tr("Nothing was installed: this is already the newest version of XeeonOS."),
+                &tr("Nothing was installed: the latest version of XeeonOS is already installed."),
             )?;
         }
         return Ok(());
     }
-    offer_reboot(yes, &tr("Done. Restart now to start the new version?"))
+    offer_reboot(
+        yes,
+        &tr("The new version will start at the next restart. Restart now?"),
+    )
 }
 
 /// A shell, for an administrator: the one who unlocked Recovery (no
@@ -343,7 +345,7 @@ fn shell(unlocked: Option<&str>) -> Result<()> {
     }
     let Some(user) = ui::input(
         &tr("Shell"),
-        &tr("The name of an administrator (you will be asked for the password):"),
+        &tr("Enter the user name of an administrator (you will then be asked for the password):"),
         "",
     )?
     else {
@@ -373,24 +375,22 @@ fn shell(unlocked: Option<&str>) -> Result<()> {
 fn erase(yes: bool) -> Result<()> {
     if !yes {
         let answer = ui::input(
-            &tr("Erase everything"),
+            &tr("Erase all data"),
             &tr(
-                "This erases all users, settings and files on this computer. The \
-                 computer then starts again with the first-boot setup.\n\nType \
-                 {word} to confirm:",
+                "All users, settings and files on this computer will be erased. The computer will then restart with the initial setup.\n\nType {word} to confirm:",
             )
             .replace("{word}", ERASE_WORD),
             "",
         )?;
         if answer.as_deref() != Some(ERASE_WORD) {
-            ui::message(&tr("Erase everything"), &tr("Nothing changed."))?;
+            ui::message(&tr("Erase all data"), &tr("No changes were made."))?;
             return Ok(());
         }
     }
     run("/usr/lib/systemd/systemd-factory-reset", &["request"])?;
     ui::working(
-        &tr("Erase everything"),
-        &tr("All data will be erased at the restart."),
+        &tr("Erase all data"),
+        &tr("All data will be erased when the computer restarts."),
     );
     reboot()
 }

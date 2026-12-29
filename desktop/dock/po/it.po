@@ -28,21 +28,21 @@ msgstr "Dock"
 
 #: docking.js:2823 appIcons.js:1102
 msgid "Unpin"
-msgstr "Rimuovi dalla dock"
+msgstr "Rimuovi dal Dock"
 
 #: docking.js:2823 appIcons.js:1108
 msgid "Pin to Dock"
-msgstr "Fissa alla dock"
+msgstr "Aggiungi al Dock"
 
 #: appIcons.js:457
 #, javascript-format
 msgid "%s is updating, try again later"
-msgstr "%s è in fase di aggiornamento, riprova più tardi"
+msgstr "%s è in aggiornamento. Riprova più tardi"
 
 #: appIcons.js:1012
 #, javascript-format
 msgid "%s is being updated…"
-msgstr "%s è in fase di aggiornamento…"
+msgstr "Aggiornamento di %s in corso…"
 
 #: appIcons.js:1023
 msgid "All Windows"
@@ -67,7 +67,7 @@ msgstr "Avvia usando la scheda grafica dedicata"
 
 #: appIcons.js:1120 appIcons.js:1146
 msgid "App Details"
-msgstr "Dettagli applicazione"
+msgstr "Dettagli dell'app"
 
 #: appIcons.js:1175 appIcons.js:1189
 msgid "Quit"
@@ -156,9 +156,9 @@ msgstr "Cestino"
 
 #: locations.js:804
 msgid "Empty Trash"
-msgstr "Svuota Cestino"
+msgstr "Svuota il cestino"
 
 #: locations.js:1074
 #, javascript-format
 msgid "Failed to launch “%s”"
-msgstr "Avvio di \"%s\" fallito"
+msgstr "Impossibile avviare “%s”"

@@ -228,11 +228,7 @@ pub fn run_install(args: &[String]) -> Result<()> {
             p.encrypt = ui::yes_no(
                 &tr("Disk password"),
                 &tr(
-                    "The data on the disk is always encrypted. Should a password be asked \
-                 every time the computer starts?\n\n- Yes: a stolen disk cannot be read \
-                 without the password. You choose it at the first start, and get a \
-                 recovery key.\n- No: the computer starts without it.\n\nIt can be \
-                 changed at any time (xctl encryption, or Recovery).",
+                    "The disk is always encrypted. Do you want a password to be asked for at every startup?\n\n- Yes: if the disk is lost or stolen, its data cannot be read without the password. You will choose it at the first startup and receive a recovery key.\n- No: the disk is unlocked automatically and the computer starts without asking for a password.\n\nYou can change this at any time with xctl encryption or from Recovery.",
                 ),
                 false,
             )?;
@@ -278,7 +274,7 @@ pub fn run_install(args: &[String]) -> Result<()> {
             if ui::interactive()
                 && std::env::var_os("XCTL_STATUS").is_none()
                 && ui::yes_no(
-                    &tr("XeeonOS is installed"),
+                    &tr("Installation complete"),
                     &tr("{done}\n\nRestart now?").replace("{done}", &done.to_string()),
                     false,
                 )?
@@ -445,19 +441,21 @@ fn install(
         }
     };
     let payload = find_payload(&dir)?;
-    progress.step(
+    progress.step_fill(
         "verify",
-        &format!(
-            "Checking the files of XeeonOS {}...",
-            crate::version::display(&payload.version)
-        ),
+        "Checking the files of XeeonOS {version}...",
+        &[(
+            "version",
+            crate::version::display(&payload.version).as_str(),
+        )],
     );
     check_hashes(&dir).map_err(|_| err("the installation files are damaged"))?;
 
     // 2. Partitions.
-    progress.step(
+    progress.step_fill(
         "partitions",
-        &format!("Creating the partitions on {}...", disk.path),
+        "Creating the partitions on {disk}...",
+        &[("disk", disk.path.as_str())],
     );
     // (The ESP may just have been mounted to measure it: let udev finish.)
     let _ = run("udevadm", &["settle"]);
@@ -564,7 +562,10 @@ fn show_checks() -> Result<bool> {
                 format!("{title}: {text}")
             })
             .collect();
-        ui::message(&tr("XeeonOS cannot be installed here"), &text.join("\n\n"))?;
+        ui::message(
+            &tr("XeeonOS cannot be installed on this computer"),
+            &text.join("\n\n"),
+        )?;
         return Ok(false);
     }
     if warnings.is_empty() {
@@ -674,8 +675,7 @@ fn wait_for_network() -> Result<()> {
         let set_up = ui::yes_no(
             &tr("Network"),
             &tr(
-                "This installation medium downloads XeeonOS (about 2 GB): it needs a \
-             connection to the Internet, and there is none.\n\nSet up the network now?",
+                "This installation medium downloads XeeonOS from the Internet (about 2 GB), but no Internet connection is available.\n\nDo you want to set up the network now?",
             ),
             false,
         )?;
@@ -911,9 +911,12 @@ fn partition_of_type(disk: &str, kind: &str) -> Result<String> {
 fn install_boot(esp: &Path, boot: Option<&Path>, p: &Payload) -> Result<()> {
     let fallback = esp.join("EFI/BOOT/BOOTX64.EFI");
     let other_fallback = fs::read(&fallback).ok().filter(|d| !is_systemd_boot(d));
+    // The firmware's boot entry is called XeeonOS (bootctl's own name is
+    // "Linux Boot Manager").
     let mut args = vec![
         "install".to_string(),
         format!("--esp-path={}", esp.display()),
+        "--efi-boot-option-description=XeeonOS".to_string(),
     ];
     if let Some(b) = boot {
         args.push(format!("--boot-path={}", b.display()));

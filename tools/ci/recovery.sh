@@ -42,7 +42,7 @@ xctl recovery erase --yes'" \
     --expect "UNLOCK-OK" \
     --expect "UNLOCK-REFUSED" \
     --expect "ROOT-REFUSED" \
-    --expect "All data will be erased at the restart" \
+    --expect "All data will be erased when the computer restarts" \
     out/disk.raw out/serial-recovery-2-erase.log
 tools/boot-test.sh "${vars[@]}" \
     --run "/bin/sh -c 'grep -qw xeeonos[.]recovery /proc/cmdline && echo WRONG-BOOT; id test || echo USER-GONE; journalctl -b -o cat -u systemd-cryptsetup@root.service | sed s,^,CRYPT-,; xctl recovery < /dev/null; xctl status --check'" \

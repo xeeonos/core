@@ -66,7 +66,7 @@ pub fn run_encryption(args: &[String]) -> Result<()> {
                     true => read_stdin_line()?,
                     false => match ui::password(
                         &tr("Disk password"),
-                        &tr("The current disk password (or the recovery key):"),
+                        &tr("Enter the current disk password or the recovery key:"),
                     )? {
                         Some(p) => p,
                         None => return Ok(()),
@@ -156,7 +156,7 @@ pub fn run_encryption(args: &[String]) -> Result<()> {
                 true => read_stdin_line()?,
                 false => match ui::password(
                     &tr("Disk password"),
-                    &tr("The current disk password (or the recovery key):"),
+                    &tr("Enter the current disk password or the recovery key:"),
                 )? {
                     Some(p) => p,
                     None => return Ok(()),
@@ -178,38 +178,37 @@ pub fn screen() -> Result<()> {
     let items: Vec<(String, String)> = if on {
         let mut items = vec![(
             "off".into(),
-            tr("Turn the disk password off (the computer starts without it)"),
+            tr("Turn off the disk password (the computer starts without asking for it)"),
         )];
         if tpm {
             items.push((
                 "tpm-off".into(),
-                tr("Stop opening the disk with the TPM (ask the password)"),
+                tr("Stop unlocking the disk with the TPM (always ask for the password)"),
             ));
         } else {
             items.push((
                 "tpm-on".into(),
-                tr("Open the disk with the TPM on this computer (needs Secure Boot)"),
+                tr("Unlock the disk automatically with the TPM of this computer (requires Secure Boot)"),
             ));
         }
         items
     } else {
         vec![
-            ("on".into(), tr("Turn on a disk password (instant)")),
+            ("on".into(), tr("Turn on a disk password (immediate)")),
             (
                 "reencrypt".into(),
-                tr("Turn on a disk password and re-encrypt everything (slow)"),
+                tr("Turn on a disk password and re-encrypt the whole disk (slow)"),
             ),
         ]
     };
     let state = match (on, tpm) {
-        (true, true) => tr("on, opened by the TPM on this computer"),
-        (true, false) => tr("on: a password is asked at every start"),
-        _ => tr("off: the disk opens without a password"),
+        (true, true) => tr("on, unlocked automatically by the TPM of this computer"),
+        (true, false) => tr("on: the password is asked for at every startup"),
+        _ => tr("off: the disk is unlocked automatically at startup"),
     };
     let Some(choice) = ui::menu(
         &tr("Disk encryption"),
-        &tr("The data on this disk is encrypted. Disk password: {state}.")
-            .replace("{state}", &state),
+        &tr("This disk is encrypted. Disk password: {state}.").replace("{state}", &state),
         &items,
         None,
     )?
@@ -220,13 +219,13 @@ pub fn screen() -> Result<()> {
         tpm_off()?;
         return ui::message(
             &tr("Disk encryption"),
-            &tr("Done: the disk password is asked at every start."),
+            &tr("The disk password will now be asked for at every startup."),
         );
     }
     if choice == "tpm-on" {
         let Some(password) = ui::password(
             &tr("Disk password"),
-            &tr("The current disk password (or the recovery key):"),
+            &tr("Enter the current disk password or the recovery key:"),
         )?
         else {
             return Ok(());
@@ -237,7 +236,7 @@ pub fn screen() -> Result<()> {
     if choice == "off" {
         let Some(password) = ui::password(
             &tr("Disk password"),
-            &tr("The current disk password (or the recovery key):"),
+            &tr("Enter the current disk password or the recovery key:"),
         )?
         else {
             return Ok(());
@@ -245,7 +244,9 @@ pub fn screen() -> Result<()> {
         turn_off(&password)?;
         return ui::message(
             &tr("Disk encryption"),
-            &tr("Done: no disk password is asked now."),
+            &tr(
+                "The disk password has been turned off. The disk is unlocked automatically at startup.",
+            ),
         );
     }
     let Some(password) = ask_new_password("Disk password")? else {
@@ -255,8 +256,7 @@ pub fn screen() -> Result<()> {
         ui::working(
             &tr("Disk encryption"),
             &tr(
-                "Re-encrypting the whole data partition. This takes a while; the \
-             computer can be used meanwhile, but do not turn it off.",
+                "Re-encrypting the whole data partition. This may take a while. You can keep using the computer, but do not turn it off.",
             ),
         );
     }
@@ -270,8 +270,7 @@ pub fn ask_new_password(title: &str) -> Result<Option<String>> {
         let Some(first) = ui::password(
             title,
             &tr(
-                "The new disk password. It is asked every time the computer starts, \
-             before anything else (with the keyboard layout of the system):",
+                "Enter the new disk password. It will be asked for at every startup, before the system starts, using the system keyboard layout:",
             ),
         )?
         else {
@@ -281,13 +280,13 @@ pub fn ask_new_password(title: &str) -> Result<Option<String>> {
             ui::message(title, &tr("The password cannot be empty."))?;
             continue;
         }
-        let Some(again) = ui::password(title, &tr("The same password again:"))? else {
+        let Some(again) = ui::password(title, &tr("Enter the password again to confirm:"))? else {
             continue;
         };
         if again == first {
             return Ok(Some(first));
         }
-        ui::message(title, &tr("The passwords do not match, try again."))?;
+        ui::message(title, &tr("The passwords do not match. Try again."))?;
     }
 }
 
@@ -412,8 +411,7 @@ pub fn turn_off(password: &str) -> Result<()> {
     })
 }
 
-const TPM_ON_TEXT: &str = "TPM unlock is on: this computer opens the disk by itself while \
-     Secure Boot is unchanged. The password and the recovery key still work.";
+const TPM_ON_TEXT: &str = "TPM unlock is on. The disk is unlocked automatically by this computer as long as the Secure Boot configuration does not change. The password and the recovery key still work.";
 
 /// Let the TPM open the disk: a new key, sealed by the TPM to the current
 /// Secure Boot state (PCR 7), replacing an older TPM key. Opened with the

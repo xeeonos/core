@@ -93,7 +93,9 @@ pub fn page(
     required: bool,
     on_next: Rc<dyn Fn()>,
 ) -> adw::NavigationPage {
-    let status = adw::ActionRow::builder().title(tr("Looking...")).build();
+    let status = adw::ActionRow::builder()
+        .title(tr("Checking the connection..."))
+        .build();
     let icon = gtk::Image::from_icon_name("network-offline-symbolic");
     icon.set_widget_name("status-icon");
     status.add_prefix(&icon);
@@ -106,10 +108,12 @@ pub fn page(
     let next = ui::next_button(&tr("Next"));
     let subtitle = if required {
         tr(
-            "XeeonOS is downloaded from the Internet (about 2 GB). A cable works by itself; or choose a Wi-Fi network.",
+            "The installation downloads about 2 GB from the Internet. Connect a network cable or select a Wi-Fi network.",
         )
     } else {
-        tr("A cable works by itself; or choose a Wi-Fi network. You can also do it later.")
+        tr(
+            "If the computer is connected with a network cable, you are already online. Otherwise, select a Wi-Fi network. You can also skip this step and connect later.",
+        )
     };
     let page = ui::page(
         ctx,
@@ -253,7 +257,7 @@ async fn join(ctx: &Rcx, w: &Wifi, status: &adw::ActionRow) {
         group.append(&entry);
         let dialog = adw::AlertDialog::new(
             Some(&w.ssid),
-            Some(&tr("The password of the Wi-Fi network:")),
+            Some(&tr("Enter the password for the Wi-Fi network:")),
         );
         dialog.set_extra_child(Some(&group));
         dialog.add_response("cancel", &tr("Cancel"));

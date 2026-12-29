@@ -144,7 +144,7 @@ fn note_for(
         return Some(Note {
             key: format!("installed {v}"),
             title,
-            body: tr("Restart the computer to start using it."),
+            body: tr("Restart the computer to start using the new version."),
             restart: true,
         });
     }
@@ -153,7 +153,7 @@ fn note_for(
         return Some(Note {
             key: format!("restart {}", restart.join(" ")),
             title: tr("System extensions are ready"),
-            body: tr("Restart the computer to finish the changes to: {names}.")
+            body: tr("Restart the computer to finish applying the changes to: {names}.")
                 .replace("{names}", &restart.join(", ")),
             restart: true,
         });
@@ -171,7 +171,7 @@ fn note_for(
                 } else {
                     tr("Stable")
                 };
-                tr("Installing it moves this computer to the {channel} channel. Open Settings to install it.")
+                tr("Installing it switches this computer to the {channel} channel. Open Settings to install it.")
                     .replace("{channel}", &name)
             }
             _ => tr("Open Settings to install it."),
@@ -479,7 +479,7 @@ mod tests {
         assert_eq!(n.key, "restart rocm amdgpu");
         assert_eq!(
             n.body,
-            "Restart the computer to finish the changes to: rocm, amdgpu."
+            "Restart the computer to finish applying the changes to: rocm, amdgpu."
         );
         let n = note_for(
             None,
@@ -516,7 +516,7 @@ mod tests {
         let n = note_for(None, None, Some("27.1-2T3\n"), None, "27.1.1-1S25").unwrap();
         assert_eq!(
             n.body,
-            "Installing it moves this computer to the Testing channel. Open Settings to install it."
+            "Installing it switches this computer to the Testing channel. Open Settings to install it."
         );
         let n = note_for(Some("27.1.2-1S26\n1S26\n"), None, None, None, "27.1.1-1S25").unwrap();
         assert_eq!(n.title, "XeeonOS 27.1.2 is ready");

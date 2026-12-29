@@ -405,7 +405,7 @@ row_state (Extensions *x, Row *r)
         gtk_button_set_label (GTK_BUTTON (r->toggle), failure ? XE_("_Retry") : XE_("_Install"));
     }
     if (failure != NULL && !applying && q == NULL) {
-        g_autofree char *text = g_strdup_printf (XE_("Did not work: %s"), failure);
+        g_autofree char *text = g_strdup_printf (XE_("Failed: %s"), failure);
         gtk_label_set_label (GTK_LABEL (r->error), text);
         gtk_widget_set_visible (r->error, TRUE);
     } else {
@@ -563,13 +563,13 @@ fill (Extensions *x, Listing *listing, gboolean looking)
     if (looking)
         desc = XE_("Looking for more extensions…");
     else if (listing->note != NULL && strstr (listing->note, "no network") != NULL)
-        desc = XE_("Connect to the internet to see them.");
+        desc = XE_("Connect to the Internet to see them.");
     else if (listing->note != NULL)
-        desc = XE_("They could not be checked now.");
+        desc = XE_("The list of extensions could not be loaded. Try again later.");
     else if (listing->available->len == 0)
         desc = XE_("None for now.");
     else
-        desc = XE_("Downloaded when you install them.");
+        desc = XE_("They are downloaded when you install them.");
     adw_preferences_group_set_description (x->available, desc);
     for (guint i = 0; i < listing->installed->len; i++) {
         Row *r = row_for (x, g_ptr_array_index (listing->installed, i));
@@ -604,7 +604,7 @@ loaded_all (gboolean ok, const char *out, const char *err, gpointer data)
             fill (x, l, FALSE);
         } else {
             gtk_widget_set_visible (x->looking, FALSE);
-            adw_preferences_group_set_description (x->available, XE_("They could not be checked now."));
+            adw_preferences_group_set_description (x->available, XE_("The list of extensions could not be loaded. Try again later."));
         }
     }
     g_object_unref (x->page);
@@ -750,7 +750,7 @@ summary (Extensions *x)
 
         g_ptr_array_add (x->restart, NULL);
         names = g_strjoinv (", ", (char **) x->restart->pdata);
-        with = g_strdup_printf (XE_("%s · %s from the next restart"), text, names);
+        with = g_strdup_printf (XE_("%s · %s after the next restart"), text, names);
         g_free (text);
         text = with;
     }
@@ -772,9 +772,9 @@ apply_done (Extensions *x, const char *error)
     if (error != NULL)
         message = g_strdup (error);
     else if (g_strcmp0 (phase, "failed") == 0)
-        message = g_strdup (detail ? detail : XE_("It did not work."));
+        message = g_strdup (detail ? detail : XE_("The operation failed."));
     else if (xe_unit_failed (x->unit))
-        message = g_strdup_printf (XE_("It did not work (see journalctl -u %s)."), x->unit);
+        message = g_strdup_printf (XE_("The operation failed. For details, run: journalctl -u %s"), x->unit);
     else
         failed = FALSE;
     if (!failed && g_strcmp0 (phase, "done") == 0 && detail != NULL) {
@@ -956,7 +956,7 @@ switched (Extensions *x, Ext *ext, gboolean on)
 
         if (needed->len > 0) {
             GString *s = g_string_new (NULL);
-            g_string_printf (s, XE_("%s needs other extensions, which will be turned on too:"), ext->title);
+            g_string_printf (s, XE_("%s requires other extensions, which will also be turned on:"), ext->title);
             for (guint i = 0; i < needed->len; i++) {
                 Ext *e = find (x->listing, g_ptr_array_index (needed, i));
                 g_string_append_printf (s, "\n• %s — %s", title_of (x->listing, g_ptr_array_index (needed, i)),
@@ -972,19 +972,19 @@ switched (Extensions *x, Ext *ext, gboolean on)
         }
         if (conflicting->len > 0) {
             g_autofree char *names = titles (x->listing, conflicting);
-            g_ptr_array_add (body, g_strdup_printf (XE_("It cannot be on together with: %s. They will be turned off."), names));
+            g_ptr_array_add (body, g_strdup_printf (XE_("It cannot be used together with %s, which will be turned off."), names));
             destructive = TRUE;
         }
     } else {
         g_autoptr(GPtrArray) need = needing (x->listing, ext->name);
 
         if (ext->special) {
-            g_ptr_array_add (body, g_strdup_printf (XE_("%s is a special extension: %s. Without it, what depends on it stops working for everyone on this computer. Nothing is deleted: turning it on again brings everything back."), ext->title, ext->description));
+            g_ptr_array_add (body, g_strdup_printf (XE_("%s is a special extension (%s). If you turn it off, the features that depend on it will stop working for all users on this computer. No data is deleted: turning it back on restores everything."), ext->title, ext->description));
             destructive = TRUE;
         }
         if (need->len > 0) {
             g_autofree char *names = titles (x->listing, need);
-            g_ptr_array_add (body, g_strdup_printf (XE_("These extensions need it and will be turned off too: %s."), names));
+            g_ptr_array_add (body, g_strdup_printf (XE_("These extensions depend on it and will also be turned off: %s."), names));
             destructive = TRUE;
         }
     }
@@ -1051,7 +1051,7 @@ xe_extensions_page_new (void)
 
     x->installed = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (x->installed, XE_("Installed"));
-    adw_preferences_group_set_description (x->installed, XE_("Turned on for everyone on this computer. Changing them asks for the password of an administrator."));
+    adw_preferences_group_set_description (x->installed, XE_("Extensions apply to all users on this computer. Changing them requires an administrator password."));
     adw_preferences_page_add (prefs, x->installed);
 
     x->available = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());

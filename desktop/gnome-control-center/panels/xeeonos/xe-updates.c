@@ -658,9 +658,9 @@ show (Updates *u, State state)
         detail = build_line (u->version, current);
         if (u->switch_to != NULL)
             /* Translators: "Installing it moves this computer to the Testing channel. ..." */
-            text_owned = g_strdup_printf (XE_("Installing it moves this computer to the %s channel. It installs while you use the computer and starts with the next restart."), channel_name (u->switch_to));
+            text_owned = g_strdup_printf (XE_("Installing it switches this computer to the %s channel. It installs in the background and starts after the next restart."), channel_name (u->switch_to));
         else
-            text_owned = g_strdup (XE_("It installs while you use the computer and starts with the next restart, together with the system extensions turned on."));
+            text_owned = g_strdup (XE_("It installs in the background and starts after the next restart, together with the enabled system extensions."));
         button = XE_("_Install");
         break;
     case ST_EXTENSIONS:
@@ -682,19 +682,19 @@ show (Updates *u, State state)
         } else {
             title = g_strdup (XE_("Updating XeeonOS…"));
         }
-        text = XE_("You can keep using the computer, and close Settings too. When it is done, a restart is enough.");
+        text = XE_("You can keep using the computer and close Settings. When the update is complete, restart to apply it.");
         break;
     case ST_DONE_SYSTEM:
         title = version_title (u->version, TRUE);
         detail = build_line (u->version, NULL);
-        text = XE_("Restart the computer to start using it.");
+        text = XE_("Restart the computer to start using the new version.");
         button = XE_("_Restart Now");
         icon = "system-reboot-symbolic";
         break;
     case ST_DONE_EXT:
         title = g_strdup (XE_("System extensions updated"));
         if (u->items == NULL || u->items->len == 0) {
-            text = XE_("They are already in use.");
+            text = XE_("The new versions are already in use.");
             button = XE_("Check for Updates");
             icon = UP_TO_DATE;
         } else {
@@ -712,12 +712,12 @@ show (Updates *u, State state)
             g_autofree char *name = xe_version_display (u->version);
             title = g_strdup_printf (XE_("XeeonOS %s cannot be installed yet"), name);
         }
-        text_owned = g_strdup_printf (XE_("The system extensions turned on (%s) are not ready for this version yet: they usually follow shortly. Try again later."), u->detail_text ? u->detail_text : "");
+        text_owned = g_strdup_printf (XE_("The enabled system extensions (%s) are not yet available for this version. They are usually published shortly after. Try again later."), u->detail_text ? u->detail_text : "");
         button = XE_("_Try Again");
         break;
     case ST_FAILED:
         title = g_strdup (XE_("The update did not work"));
-        text = XE_("Nothing was changed on the system.");
+        text = XE_("No changes were made to the system.");
         button = XE_("_Try Again");
         icon = "dialog-warning-symbolic";
         break;
@@ -734,7 +734,7 @@ show (Updates *u, State state)
     /* Changed channel, but its newest build is older than this one. */
     if (state == ST_UP_TO_DATE && u->older != NULL && u->older_channel != NULL) {
         /* Translators: "You chose the Stable channel, but its latest version is older than this build. You will move to it as soon as a newer one comes out." */
-        g_autofree char *note = g_strdup_printf (XE_("You chose the %s channel, but its latest version is older than this build. You will move to it as soon as a newer one comes out."), channel_name (u->older_channel));
+        g_autofree char *note = g_strdup_printf (XE_("You selected the %s channel, but its latest version is older than the one installed. You will switch to it when a newer version is released."), channel_name (u->older_channel));
         gtk_label_set_label (u->note, note);
         gtk_widget_set_visible (gtk_widget_get_parent (GTK_WIDGET (u->note)), TRUE);
     } else {
@@ -871,7 +871,7 @@ follow_tick (gpointer data)
     /* The service ended without saying how (killed, crashed): every 2
      * seconds, after the first 10. */
     if (u->ticks > 20 && u->ticks % 4 == 0 && !xe_unit_running (unit)) {
-        g_autofree char *why = g_strdup_printf (XE_("The update stopped (see journalctl -u %s)."), unit);
+        g_autofree char *why = g_strdup_printf (XE_("The update stopped. For details, run: journalctl -u %s"), unit);
         set_state (u, ST_FAILED, NULL, why);
         u->follow_id = 0;
         return G_SOURCE_REMOVE;
@@ -1033,7 +1033,7 @@ checked (gboolean ok, const char *out, const char *err, gpointer data)
         g_autofree char *why = xe_error_text (err, XE_("Could not look for updates."));
         set_state (u, ST_FAILED, NULL, why);
         gtk_label_set_label (u->title, XE_("Could not look for updates"));
-        gtk_label_set_label (u->text, XE_("Check the connection to the internet, then try again."));
+        gtk_label_set_label (u->text, XE_("Check your Internet connection and try again."));
         g_object_unref (u->page);
         return;
     }
@@ -1178,11 +1178,11 @@ prefs_from_state (JsonObject *state, gpointer data)
     gtk_widget_set_sensitive (GTK_WIDGET (u->channel_row), channel != NULL);
     adw_switch_row_set_active (u->auto_row, g_strcmp0 (u->interval, "off") != 0);
     if (g_strcmp0 (u->interval, "6h") == 0)
-        adw_action_row_set_subtitle (ADW_ACTION_ROW (u->auto_row), XE_("Every 6 hours, with a notification when a new version is out."));
+        adw_action_row_set_subtitle (ADW_ACTION_ROW (u->auto_row), XE_("Every 6 hours, with a notification when a new version is available."));
     else if (g_strcmp0 (u->interval, "7d") == 0)
-        adw_action_row_set_subtitle (ADW_ACTION_ROW (u->auto_row), XE_("Every week, with a notification when a new version is out."));
+        adw_action_row_set_subtitle (ADW_ACTION_ROW (u->auto_row), XE_("Every week, with a notification when a new version is available."));
     else
-        adw_action_row_set_subtitle (ADW_ACTION_ROW (u->auto_row), XE_("Every day, with a notification when a new version is out."));
+        adw_action_row_set_subtitle (ADW_ACTION_ROW (u->auto_row), XE_("Every day, with a notification when a new version is available."));
     u->applying = FALSE;
     /* The texts at the top name the channel. */
     if (u->state == ST_CHECKING || u->state == ST_UP_TO_DATE) {
@@ -1208,7 +1208,7 @@ applied (gboolean ok, const char *out, const char *err, gpointer data)
             check (u);
         }
     } else if (!xe_cancelled (err)) {
-        g_autofree char *why = xe_error_text (err, XE_("It did not work."));
+        g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
         xe_toast (a->row, why);
     }
     /* Show what is in place now (back to it if it failed). */
@@ -1390,14 +1390,14 @@ xe_updates_page_new (void)
     /* Preferences. */
     u->prefs_group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (u->prefs_group, XE_("Settings"));
-    adw_preferences_group_set_description (u->prefs_group, XE_("Changing them asks for the password of an administrator."));
+    adw_preferences_group_set_description (u->prefs_group, XE_("Changing these settings requires an administrator password."));
     channels = gtk_string_list_new (NULL);
     gtk_string_list_append (channels, XE_("Stable"));
     gtk_string_list_append (channels, XE_("Testing"));
     w = adw_combo_row_new ();
     adw_preferences_row_set_title (ADW_PREFERENCES_ROW (w), XE_("_Channel"));
     adw_preferences_row_set_use_underline (ADW_PREFERENCES_ROW (w), TRUE);
-    adw_action_row_set_subtitle (ADW_ACTION_ROW (w), XE_("Stable: tested versions, every two weeks. Testing: what comes next."));
+    adw_action_row_set_subtitle (ADW_ACTION_ROW (w), XE_("Stable: tested versions, released every two weeks. Testing: upcoming features, for testers."));
     adw_combo_row_set_model (ADW_COMBO_ROW (w), G_LIST_MODEL (channels));
     g_object_unref (channels);
     u->channel_row = ADW_COMBO_ROW (w);

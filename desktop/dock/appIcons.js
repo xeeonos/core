@@ -1471,9 +1471,9 @@ const DOCK_SETTINGS = {
     en: 'Dock Settings…',
     it: 'Impostazioni del Dock…',
     de: 'Dock-Einstellungen…',
-    fr: 'Paramètres du dock…',
-    es: 'Configuración del dock…',
-    pt: 'Configurações da dock…',
+    fr: 'Paramètres du Dock…',
+    es: 'Configuración del Dock…',
+    pt: 'Configurações do Dock…',
 };
 
 function dockSettingsLabel() {
