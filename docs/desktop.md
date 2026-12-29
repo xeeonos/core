@@ -55,15 +55,28 @@ the defaults are in `zz-xeeonos.gschema.override`.
   (`desktop/wallpaper/hills.py`, numpy + Pillow at build time, drawn at
   3840x2160 into `/usr/share/backgrounds/xeeonos/*.jxl`, listed in
   Settings > Appearance).
-- **Applications** (libadwaita): `~/.config/gtk-4.0/gtk.css` imports
-  `xeeonos.css`, libadwaita's colour variables in the zinc greys. Both are
-  copied at every login (user unit `xeeonos-desktop-files.service`):
-  `xeeonos.css` is always replaced by the one in `/usr`, `gtk.css` is
-  copied only if missing (delete its `@import` line for plain Adwaita).
-  Flatpak applications see the same folder (global override
+- **Nothing in the home.** The XeeonOS look comes from `/usr` and is
+  applied inside each application by the glass module
+  (`desktop/glass/xeeonos-glass.c`, a GIO module that every GTK
+  application loads through `GIO_EXTRA_MODULES`: `environment.d` for native
+  ones, the global Flatpak override for Flatpak ones, from a copy in
+  `/var/lib/xeeonos` made at every boot by `xeeonos-flatpak-glass.service`,
+  since Flatpak keeps `/usr` out). No style sheet is copied into the home:
+  a new XeeonOS brings its new colours by itself, and the user's own
+  choices always win. Homes from before 27 may still hold the old copies;
+  once, by hand: `rm ~/.config/gtk-4.0/xeeonos.css
+  ~/.config/gtk-4.0/gtk.css` (keep your own
+  lines of `gtk.css`, if you wrote any, and remove only its
+  `@import url("xeeonos.css");`).
+- **Applications** (libadwaita, GTK 4.20 or newer): `xeeonos.css`,
+  libadwaita's colour variables in the zinc greys, light and dark, for the
+  whole application, above libadwaita's own style and below the
+  application's style and the user's `~/.config/gtk-4.0/gtk.css`, which
+  both win (Flatpak applications also see that folder, read only:
   `filesystems=xdg-config/gtk-4.0:ro` in `/var/lib/flatpak/overrides/global`,
-  written once), so native and Flatpak applications look the same.
-  Applications with Qt keep their own look.
+  written once). With High Contrast, libadwaita's own colours. An older GTK
+  (Flatpak runtimes before GNOME 49) knows no dark mode in style sheets: it
+  keeps plain Adwaita. Applications with Qt keep their own look.
 - **GTK 3 applications**: the theme `XeeonOS-<accent>[-dark]`
   (`desktop/gtk3`), which is
   [adw-gtk3](https://github.com/lassekongo83/adw-gtk3) (libadwaita's style
@@ -168,7 +181,8 @@ the defaults are in `zz-xeeonos.gschema.override`.
       an `AdwNavigationSplitView` or `AdwOverlaySplitView` in it is shown
       and not collapsed (an overlay split view also only while its sidebar
       is shown: Image Viewer opens with its properties hidden, and its
-      title bar got glass); `xeeonos.css` then makes only such windows clear
+      title bar got glass); `glass.css` (loaded by the module, above the
+      application's own style) then makes only such windows clear
       behind the sidebar and gives the sidebar `backdrop-filter: blur(10px)`,
       which GTK hands to GNOME for the sidebar's area alone (from 10px on).
       How strong the blur is, GNOME decides, one value for every window:
@@ -284,9 +298,10 @@ the defaults are in `zz-xeeonos.gschema.override`.
   (unplugged, low battery). GNOME Shell's own files
   (`/usr/share/gnome-shell/sounds`) are replaced with the same sounds.
   Settings > Sound > Alert Sound offers only "Duetto" and
-  "None" (None turns every event sound off, as in GNOME); a user who had
-  chosen one of GNOME's alerts goes back to Duetto at the next login
-  (`xeeonos-desktop-files.service`). Settings >
+  "None" (None turns every event sound off, as in GNOME). A home from
+  before December 2026 in which one of GNOME's alerts was chosen can go
+  back to Duetto once, by hand: `gsettings reset org.gnome.desktop.sound
+  theme-name`. Settings >
   Sound > Login Sound (`io.github.xeeonos.desktop login-sound`, off by
   default) adds a short sound that XeeonOS Shell plays once after the login.
 - **Login screen**: GDM runs GNOME Shell without extensions, so

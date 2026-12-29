@@ -102,10 +102,6 @@ as_test gsettings get org.gnome.desktop.background picture-uri-dark | sed s,^,WA
 test -s /usr/share/backgrounds/xeeonos/xeeonos-hills-dark.jxl && test -s /usr/share/backgrounds/xeeonos/xeeonos-hills-light.jxl \
     && echo WALLPAPER-FILE-OK
 as_test gsettings get org.gnome.desktop.sound theme-name | sed s,^,SOUND-THEME-,
-# An alert of GNOME's chosen before XeeonOS had its own: back to Duetto at login.
-as_test gsettings set org.gnome.desktop.sound theme-name __custom
-as_test systemctl --user restart xeeonos-desktop-files.service
-as_test gsettings get org.gnome.desktop.sound theme-name | sed s,^,SOUND-MIGRATED-,
 as_test gsettings get io.github.xeeonos.desktop login-sound | sed s,^,SOUND-login-,
 sounds_ok=1
 for file in /usr/share/gnome-shell/sounds/*; do
@@ -117,9 +113,9 @@ as_test gsettings get org.gnome.shell.extensions.xeeonos-dock show-trash | sed s
 as_test gsettings get org.gnome.shell.extensions.xeeonos-dock show-mounts | sed s,^,DOCK-drives-,
 as_test gsettings get org.gnome.shell.extensions.xeeonos-desktop-icons show-trash | sed s,^,ICONS-trash-,
 as_test gsettings get org.gnome.shell favorite-apps | sed s,^,FAVORITES-,
-test "$(sha256sum < /home/test/.config/gtk-4.0/xeeonos.css)" = "$(sha256sum < /usr/share/xeeonos/gtk-4.0/xeeonos.css)" &&
-    echo GTKCSS-copied
-grep -q '^@import url("xeeonos.css");' /home/test/.config/gtk-4.0/gtk.css && echo GTKCSS-imported
+# No style sheets of the look in the home (desktop/glass: from /usr).
+test -e /home/test/.config/gtk-4.0/xeeonos.css || test -e /home/test/.config/gtk-4.0/gtk.css ||
+    echo HOME-CLEAN-gtk4
 test -s /home/test/.local/share/org.gnome.Ptyxis/palettes/xeeonos.palette && echo PALETTE-copied
 grep -Eq '^filesystems=(.*;)?xdg-config/gtk-4.0:ro;' /var/lib/flatpak/overrides/global && echo FLATPAK-override
 grep -aq xeeonos-login.png /usr/share/gnome-shell/gnome-shell-theme.gresource && echo GDM-THEME-xeeonos
@@ -561,7 +557,8 @@ pkill -u test -x nautilus || true
 sleep 5
 # GTK 3 applications (desktop/gtk3): the theme follows the accent colour and
 # dark mode, GTK 3 finds it and its colours, a theme of the user's stays;
-# Disks (GTK 3) in both modes, for the eye.
+# Disks (GTK 3) in both modes, for the eye. GTK 4 (libadwaita): the
+# XeeonOS colours from /usr, light and dark, and the user's gtk.css over them.
 gtk3() { # <name>: the theme's name, and its colours as GTK 3 sees them
     as_test gsettings get org.gnome.desktop.interface gtk-theme | sed "s,^,GTK3-$1-,"
     runuser -u test -- env $session_vars gjs -c 'imports.gi.versions.Gtk = "3.0";
@@ -572,6 +569,25 @@ gtk3() { # <name>: the theme's name, and its colours as GTK 3 sees them
         2>/tmp/gtk3.log | sed "s,^,GTK3-$1-colours ,"
     sed "s,^,GTK3-LOG-," /tmp/gtk3.log | tail -5
 }
+gtk4() { # <name>: the text colour of a libadwaita window (JavaScript: GTK loaded after GIO)
+    runuser -u test -- env $session_vars gjs -c 'imports.gi.versions.Gtk = "4.0";
+        const {Gtk, Adw, GLib} = imports.gi;
+        Gtk.init();
+        Adw.init();
+        const label = new Gtk.Label({label: "XeeonOS"});
+        const window = new Adw.Window({content: label});
+        window.present();
+        const loop = new GLib.MainLoop(null, false);
+        GLib.timeout_add(0, 3000, () => {
+            print(label.get_color().to_string());
+            loop.quit();
+            return false;
+        });
+        loop.run();' \
+        2>/tmp/gtk4.log | sed "s,^,GTK4-$1-,"
+    sed "s,^,GTK4-LOG-," /tmp/gtk4.log | grep -v Duplicate | tail -5
+}
+gtk4 light
 gtk3 light
 runuser -u test -- env $session_vars gnome-disks >/tmp/disks.log 2>&1 &
 sleep 15
@@ -581,6 +597,7 @@ as_test gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 as_test gsettings set org.gnome.desktop.interface accent-color teal
 sleep 5
 gtk3 dark
+gtk4 dark
 echo SHOW-GTK3-dark
 sleep 25
 pkill -u test -x gnome-disks || true
@@ -589,6 +606,10 @@ as_test gsettings reset org.gnome.desktop.interface color-scheme
 sleep 3
 as_test gsettings get org.gnome.desktop.interface gtk-theme | sed s,^,GTK3-user-,
 as_test gsettings reset org.gnome.desktop.interface gtk-theme
+runuser -u test -- mkdir -p /home/test/.config/gtk-4.0
+echo ':root { --window-fg-color: rgb(255 0 0); }' | runuser -u test -- tee /home/test/.config/gtk-4.0/gtk.css >/dev/null
+gtk4 user
+rm /home/test/.config/gtk-4.0/gtk.css
 as_test gsettings reset org.gnome.desktop.interface accent-color
 sleep 3
 if test -x /usr/bin/flatpak; then
@@ -927,6 +948,9 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "GTK3-dark-'XeeonOS-teal-dark'" \
     --expect "GTK3-dark-colours rgb\(30,30,33\) rgb\(33,144,164\)" \
     --expect "GTK3-user-'Adwaita'" \
+    --expect "GTK4-light-rgba\(24,24,27,0\.8\)" \
+    --expect "GTK4-dark-rgb\(250,250,250\)" \
+    --expect "GTK4-user-rgb\(255,0,0\)" \
     --expect "GTK3-FLATPAK-GTK_DATA_PREFIX=/var/lib/xeeonos/gtk3" \
     --expect "GTK3-FLATPAK-copied" \
     --expect "WSPOPUP-default-false" \
@@ -997,15 +1021,13 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "WALLPAPER-'file:///usr/share/backgrounds/xeeonos/xeeonos-hills-dark.jxl'" \
     --expect "WALLPAPER-FILE-OK" \
     --expect "SOUND-THEME-'duetto'" \
-    --expect "SOUND-MIGRATED-'duetto'" \
     --expect "SOUND-login-false" \
     --expect "SOUND-FILES-duetto" \
     --expect "DOCK-trash-true" \
     --expect "DOCK-drives-false" \
     --expect "ICONS-trash-false" \
     --expect "FAVORITES-\['org.gnome.Nautilus.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Ptyxis.desktop'" \
-    --expect "GTKCSS-copied" \
-    --expect "GTKCSS-imported" \
+    --expect "HOME-CLEAN-gtk4" \
     --expect "PALETTE-copied" \
     --expect "FLATPAK-override" \
     --expect "GDM-THEME-xeeonos" \
