@@ -609,7 +609,7 @@ sleep 20
 as_test gsettings set org.gnome.desktop.background picture-uri "$pale_saved"
 sleep 5
 # What XeeonOS Shell did with the top bar and the dock meanwhile.
-journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'XeeonOS Shell: (top bar|dock glass|bar veil|look|menu|overview glass|no small|glass on|window sidebars|dock live blur|icon labels)' \
+journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'XeeonOS Shell: (top bar|dock glass|bar veil|look|menu|overview glass|no small|glass on|window sidebars|dock live blur|icon labels|light sidebar blur)' \
     | uniq | sed s,^,LOOK-,
 echo "LOOK-GLASSES-$glasses"
 # The bar's black part and the dock slid with the workspaces (SHOW-SWITCH).
@@ -1031,6 +1031,7 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "LOOK-XeeonOS Shell: menu live blur \(.*quick-settings" \
     --expect "LOOK-XeeonOS Shell: menu live blur \(.*datemenu-popover" \
     --expect "LOOK-XeeonOS Shell: bar veil while switching workspace" \
+    --expect "LOOK-XeeonOS Shell: light sidebar blur while workspaces slide" \
     --expect "LOOK-XeeonOS Shell: overview glass on 1 monitors([^0-9]|$)" \
     --expect "FONT-JetBrainsMono-installed" \
     --expect "TERMINAL-ptyxis" \

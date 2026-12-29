@@ -132,8 +132,7 @@ the defaults are in `zz-xeeonos.gschema.override`.
       blurred by GNOME's `Shell.BlurEffect`, radius 60 like the window
       sidebars); the stretched wallpaper stays under it, for the overview
       (its windows are not in that layer) and if the live blur cannot be
-      made. That blur is drawn again whenever what is under the dock
-      changes: GPU work while a window behind the dock moves or plays;
+      made. See "Performance" below for what it costs;
     - the **menus as dark glass** (quick settings, calendar, the menus of
       the bar and of the dock, the desktop's right-click menu): what is
       under the menu, windows or wallpaper, blurred live (GNOME's own
@@ -195,6 +194,21 @@ the defaults are in `zz-xeeonos.gschema.override`.
     (Accessibility) all glass is off: GNOME's opaque look, whatever the
     switches say. A part turned off looks as in GNOME (black bar, GNOME's
     dock, menus and overview, opaque sidebars).
+
+    Performance: GNOME blurs again, in every frame in which something
+    moves, behind every sidebar on the screen and behind every picture of
+    such a window. On integrated GPUs that made switching workspace stutter
+    (27.0-1T43 on a ThinkPad T495), so XeeonOS Shell avoids it wherever a
+    window is only shown as a picture, with the same look and with the
+    windows still live:
+    - while workspaces slide, and while the overview or the app grid moves,
+      GNOME's blur is left out and each window carries one of ours, made
+      from a copy of what is behind it about 8 times smaller; once
+      everything is in place GNOME's is back. The real windows below the
+      sliding ones are not drawn;
+    - the live blur behind the dock and the menus is made from a copy about
+      8 and 4 times smaller, at most 20 times a second, of the wallpaper
+      alone when no window is there, without the blur of the sidebars in it.
 
     Performance: the live blur of a menu costs GPU only while the menu is
     open; the static glass (stretched wallpaper and veil, only until the
