@@ -516,7 +516,7 @@ mod tests {
         let n = note_for(None, None, Some("27.1-2T3\n"), None, "27.1.1-1S25").unwrap();
         assert_eq!(
             n.body,
-            "Installing it moves this computer to the Testing channel. Open Settings to install it."
+            "Installing it switches this computer to the Testing channel. Open Settings to install it."
         );
         let n = note_for(Some("27.1.2-1S26\n1S26\n"), None, None, None, "27.1.1-1S25").unwrap();
         assert_eq!(n.title, "XeeonOS 27.1.2 is ready");
