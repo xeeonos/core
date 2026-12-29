@@ -370,7 +370,7 @@ pub fn screen() -> Result<bool> {
         items.push(("done".into(), tr("Done")));
         let Some(choice) = ui::menu(
             &tr("Network"),
-            &tr("Choose a connection to set up. Saved networks connect by themselves."),
+            &tr("Select a connection to set up. Saved networks connect automatically."),
             &items,
             Some("done"),
         )?
@@ -394,7 +394,7 @@ pub fn screen() -> Result<bool> {
         if let Err(e) = result {
             ui::message(
                 &tr("Network"),
-                &tr("It did not work: {error}").replace("{error}", &e.to_string()),
+                &tr("The operation failed: {error}").replace("{error}", &e.to_string()),
             )?;
         }
     }
@@ -411,7 +411,7 @@ fn ethernet_screen(device: &str) -> Result<()> {
     configure_ethernet(device, &ipv4)?;
     ui::message(
         &tr("Network"),
-        &tr("{device} is configured.\n\n{status}")
+        &tr("{device} has been configured.\n\n{status}")
             .replace("{device}", device)
             .replace("{status}", &status_text()?.to_string()),
     )
@@ -454,7 +454,7 @@ fn wifi_screen(device: &str) -> Result<()> {
             (name.clone(), format!("{name}  ({signal}%, {lock})"))
         })
         .collect();
-    let Some(ssid) = ui::menu(&tr("Wi-Fi"), &tr("Choose a network:"), &items, None)? else {
+    let Some(ssid) = ui::menu(&tr("Wi-Fi"), &tr("Select a network:"), &items, None)? else {
         return Ok(());
     };
     let secured = nets.iter().any(|n| n.0 == ssid && n.2);
@@ -493,7 +493,7 @@ fn ipv4_screen() -> Result<Option<Ipv4>> {
     ];
     let Some(choice) = ui::menu(
         &tr("Address"),
-        &tr("How does this connection get its address?"),
+        &tr("How should this connection get its IP address?"),
         &items,
         Some("dhcp"),
     )?

@@ -36,8 +36,8 @@ msgstr "Bienvenue"
 msgid "Checking the disks..."
 msgstr "Vérification des disques..."
 
-msgid "XeeonOS cannot be installed here"
-msgstr "XeeonOS ne peut pas être installé ici"
+msgid "XeeonOS cannot be installed on this computer"
+msgstr "Impossible d'installer XeeonOS sur cet ordinateur"
 
 msgid "Fix the problem below before continuing."
 msgstr "Corrigez le problème ci-dessous avant de continuer."
@@ -1055,3 +1055,30 @@ msgstr "Avant une restauration"
 
 msgid "Before {version}"
 msgstr "Avant {version}"
+
+msgid "Downloading XeeonOS (about 2 GB)..."
+msgstr "Téléchargement de XeeonOS (environ 2 Go)..."
+
+msgid "Writing the system..."
+msgstr "Écriture du système..."
+
+msgid "Installing the boot loader..."
+msgstr "Installation du chargeur de démarrage..."
+
+msgid "Checking the files of XeeonOS {version}..."
+msgstr "Vérification des fichiers de XeeonOS {version}..."
+
+msgid "Creating the partitions on {disk}..."
+msgstr "Création des partitions sur {disk}..."
+
+msgid "Resizing {name} ({i} of {n})..."
+msgstr "Redimensionnement de {name} ({i} sur {n})..."
+
+msgid "Creating the partition {name}..."
+msgstr "Création de la partition {name}..."
+
+msgid "Creating the partitions of XeeonOS..."
+msgstr "Création des partitions de XeeonOS..."
+
+msgid "Deleting the partitions..."
+msgstr "Suppression des partitions..."

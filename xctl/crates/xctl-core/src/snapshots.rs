@@ -121,8 +121,7 @@ fn restore(name: &str, yes: bool) -> Result<bool> {
         && !ui::yes_no(
             &tr("Restore data"),
             &tr(
-                "Bring back settings and users' files as they were in {name}?\n\nThe \
-                 current state is saved first as one more snapshot.",
+                "Restore settings and user files to how they were in {name}?\n\nThe current state will be saved as a new snapshot first.",
             )
             .replace("{name}", name),
             true,
@@ -202,7 +201,7 @@ pub fn screen() -> Result<()> {
     let items: Vec<(String, String)> = names.iter().rev().map(|n| (n.clone(), label(n))).collect();
     let Some(name) = ui::menu(
         &tr("Restore data"),
-        &tr("Settings and users' files as they were at:"),
+        &tr("Select the point in time to restore settings and user files to:"),
         &items,
         None,
     )?
@@ -214,7 +213,8 @@ pub fn screen() -> Result<()> {
     }
     ui::message(
         &tr("Restore data"),
-        &tr("Done: settings and files are back as in {name}.").replace("{name}", &name.to_string()),
+        &tr("Settings and files have been restored to {name}.")
+            .replace("{name}", &name.to_string()),
     )
 }
 

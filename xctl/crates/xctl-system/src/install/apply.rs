@@ -39,12 +39,14 @@ pub fn apply(
         let part = disk
             .part(&r.partition)
             .ok_or_else(|| err(format!("{} is gone", r.partition)))?;
-        progress.detail(&format!(
-            "Resizing {} ({}/{})...",
-            part.title(),
-            i + 1,
-            shrinks.len()
-        ));
+        progress.detail_fill(
+            "Resizing {name} ({i} of {n})...",
+            &[
+                ("name", part.title().as_str()),
+                ("i", (i + 1).to_string().as_str()),
+                ("n", shrinks.len().to_string().as_str()),
+            ],
+        );
         shrink_filesystem(part, r.size)?;
         sfdisk(
             &disk.path,
@@ -55,7 +57,7 @@ pub fn apply(
 
     // 2. Delete.
     if !plan.delete.is_empty() {
-        progress.detail("Deleting partitions...");
+        progress.detail("Deleting the partitions...");
         let mut args = vec!["--delete".to_string(), disk.path.clone()];
         for node in &plan.delete {
             args.push(disks::part_number(node).to_string());
@@ -66,7 +68,10 @@ pub fn apply(
 
     // 3. New partitions for other uses, with their file systems.
     for c in &plan.create {
-        progress.detail(&format!("Creating the partition {}...", c.label));
+        progress.detail_fill(
+            "Creating the partition {name}...",
+            &[("name", c.label.as_str())],
+        );
         let kind = match c.filesystem.as_str() {
             "ext4" => LINUX_DATA_TYPE,
             _ => MS_DATA_TYPE,

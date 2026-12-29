@@ -336,7 +336,7 @@ pub fn rollback_done(args: &[String]) -> Result<bool> {
              not touched."
         );
         if !crate::ui::yes_no(&tr("Rollback"), &question, true)? {
-            println!("Nothing changed.");
+            println!("No changes were made.");
             return Ok(false);
         }
     }

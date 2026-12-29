@@ -162,7 +162,9 @@ reinstalling there would erase the disk the system is running from.
    partition UUIDs from the file names (the kernel finds its `/usr` by them).
 3. Decompresses `/usr` and its hash tree onto their partitions.
 4. Installs systemd-boot (`bootctl install`, which also adds the firmware boot
-   entry and the fallback loader `EFI/BOOT/BOOTX64.EFI`) and the kernel. A
+   entry, named "XeeonOS", and the fallback loader `EFI/BOOT/BOOTX64.EFI`) and
+   the kernel. Computers installed before 27 keep the name that bootctl gave
+   it ("Linux Boot Manager"). A
    fallback loader of another system (Windows, GRUB...) is put back
    afterwards: XeeonOS then starts from its firmware boot entry.
 

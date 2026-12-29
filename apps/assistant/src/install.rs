@@ -331,7 +331,7 @@ fn checks_page(i: &RInst, checks: &Value) -> adw::NavigationPage {
     }
     let (heading, subtitle, label) = if error {
         (
-            tr("XeeonOS cannot be installed here"),
+            tr("XeeonOS cannot be installed on this computer"),
             tr("Fix the problem below before continuing."),
             None,
         )
@@ -981,6 +981,54 @@ fn phase_title(phase: &str) -> String {
     }
 }
 
+/// What xctl install-system is doing, for people: its status file says it
+/// in English (docs/translations.md), with the values filled in.
+fn detail_text(detail: &str) -> String {
+    let fill = |text: String, values: &[(&str, &str)]| {
+        values
+            .iter()
+            .fold(text, |t, (key, value)| t.replace(key, value))
+    };
+    let inside = |prefix: &str| {
+        detail
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.strip_suffix("..."))
+    };
+    match detail {
+        "Downloading XeeonOS (about 2 GB)..." => tr("Downloading XeeonOS (about 2 GB)..."),
+        "Writing the system..." => tr("Writing the system..."),
+        "Installing the boot loader..." => tr("Installing the boot loader..."),
+        "Deleting the partitions..." => tr("Deleting the partitions..."),
+        "Creating the partitions of XeeonOS..." => tr("Creating the partitions of XeeonOS..."),
+        _ => {
+            if let Some(version) = inside("Checking the files of XeeonOS ") {
+                fill(
+                    tr("Checking the files of XeeonOS {version}..."),
+                    &[("{version}", version)],
+                )
+            } else if let Some(disk) = inside("Creating the partitions on ") {
+                fill(
+                    tr("Creating the partitions on {disk}..."),
+                    &[("{disk}", disk)],
+                )
+            } else if let Some(name) = inside("Creating the partition ") {
+                fill(tr("Creating the partition {name}..."), &[("{name}", name)])
+            } else if let Some((name, count)) = inside("Resizing ")
+                .and_then(|rest| rest.strip_suffix(')'))
+                .and_then(|rest| rest.rsplit_once(" ("))
+                && let Some((i, n)) = count.split_once(" of ")
+            {
+                fill(
+                    tr("Resizing {name} ({i} of {n})..."),
+                    &[("{name}", name), ("{i}", i), ("{n}", n)],
+                )
+            } else {
+                detail.to_string()
+            }
+        }
+    }
+}
+
 fn installing(i: &RInst, plan: Value) {
     let download = i.disks.borrow()["download"].as_bool().unwrap_or(false);
     let mut phases = vec!["verify", "partitions", "write", "boot"];
@@ -1068,7 +1116,7 @@ fn installing(i: &RInst, plan: Value) {
             }
             bar2.set_fraction(f64::from(s.overall.min(100)) / 100.0);
             bar2.set_text(Some(&format!("{}%", s.overall.min(100))));
-            detail2.set_text(&s.detail);
+            detail2.set_text(&detail_text(&s.detail));
         })
         .await;
         i.ctx.set_busy(false);
@@ -1294,6 +1342,21 @@ fn tour(i: &RInst) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn details() {
+        // Without translations, the English texts come back as they are.
+        for d in [
+            "Writing the system...",
+            "Checking the files of XeeonOS 27.0...",
+            "Creating the partitions on /dev/vda...",
+            "Creating the partition Data...",
+            "Resizing Windows (1 of 2)...",
+            "Something else",
+        ] {
+            assert_eq!(detail_text(d), d);
+        }
+    }
 
     #[test]
     fn stick() {
