@@ -286,7 +286,7 @@ fn work_page(
         tag,
         None,
         heading,
-        &tr("Do not turn off the computer during the installation."),
+        &tr("Do not turn off the computer."),
         &body,
         None,
     ));
