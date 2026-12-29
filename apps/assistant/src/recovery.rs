@@ -798,8 +798,8 @@ fn terminal_action(ctx: &Rcx, admins: &Value, unlocked: Option<&str>) {
     });
 }
 
-/// The XeeonOS palette of Ptyxis (copied into each user's data folder at
-/// login by xeeonos-desktop-files.service, which does not run here).
+/// The XeeonOS palette of Ptyxis, as a file (the desktop session gives it
+/// to Ptyxis through the glass module, see desktop/glass/xeeonos-glass.c).
 const PALETTE: &str = "/usr/share/xeeonos/ptyxis/xeeonos.palette";
 /// A data folder for the terminal of Recovery, with that palette in it.
 const TERMINAL_DATA: &str = "/run/xeeonos-assistant/terminal-data";

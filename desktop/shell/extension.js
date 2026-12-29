@@ -58,29 +58,36 @@ const BUSY_PHASES = ['check', 'prepare', 'download', 'verify', 'install'];
 // The few words of the extension, in the languages of XeeonOS.
 const WORDS = {
     en: {
-        update: 'XeeonOS update', ready: '%s ready', extensions: 'System extensions', newer: 'Updates ready',
-        restart: 'Restart to use it', restartThem: 'Restart to use them',
+        update: 'XeeonOS update', ready: 'Version %s is available', extensions: 'System extensions',
+        newer: 'New builds are available',
+        restart: 'Restart the computer to use it', restartThem: 'Restart the computer to use them',
     },
     it: {
-        update: 'Aggiornamento', ready: '%s pronto', extensions: 'Estensioni di sistema', newer: 'Aggiornamenti pronti',
-        restart: 'Riavvia per usarlo', restartThem: 'Riavvia per usarle',
+        update: 'Aggiornamento di XeeonOS', ready: 'È disponibile la versione %s', extensions: 'Estensioni di sistema',
+        newer: 'Sono disponibili nuove build',
+        restart: 'Riavvia il computer per usarlo', restartThem: 'Riavvia il computer per usarle',
     },
     de: {
-        update: 'XeeonOS-Update', ready: '%s bereit', extensions: 'Systemerweiterungen', newer: 'Updates bereit',
-        restart: 'Neu starten, um es zu verwenden', restartThem: 'Neu starten, um sie zu verwenden',
+        update: 'XeeonOS-Update', ready: 'Version %s ist verfügbar', extensions: 'Systemerweiterungen',
+        newer: 'Neue Builds sind verfügbar',
+        restart: 'Starten Sie den Computer neu, um es zu verwenden',
+        restartThem: 'Starten Sie den Computer neu, um sie zu verwenden',
     },
     fr: {
-        update: 'Mise à jour de XeeonOS', ready: '%s prête', extensions: 'Extensions système', newer: 'Mises à jour prêtes',
-        restart: 'Redémarrer pour l\'utiliser', restartThem: 'Redémarrer pour les utiliser',
+        update: 'Mise à jour de XeeonOS', ready: 'La version %s est disponible', extensions: 'Extensions système',
+        newer: 'De nouvelles versions sont disponibles',
+        restart: 'Redémarrez l\'ordinateur pour l\'utiliser', restartThem: 'Redémarrez l\'ordinateur pour les utiliser',
     },
     es: {
-        update: 'Actualización de XeeonOS', ready: '%s lista', extensions: 'Extensiones de sistema', newer: 'Actualizaciones listas',
-        restart: 'Reinicia para usarla', restartThem: 'Reinicia para usarlas',
+        update: 'Actualización de XeeonOS', ready: 'La versión %s está disponible', extensions: 'Extensiones de sistema',
+        newer: 'Hay compilaciones nuevas disponibles',
+        restart: 'Reinicia el equipo para usarla', restartThem: 'Reinicia el equipo para usarlas',
     },
     // pt_BR (GLib also gives "pt").
     pt: {
-        update: 'Atualização do XeeonOS', ready: '%s pronta', extensions: 'Extensões de sistema', newer: 'Atualizações prontas',
-        restart: 'Reinicie para usá-la', restartThem: 'Reinicie para usá-las',
+        update: 'Atualização do XeeonOS', ready: 'A versão %s está disponível', extensions: 'Extensões de sistema',
+        newer: 'Novas compilações estão disponíveis',
+        restart: 'Reinicie o computador para usá-la', restartThem: 'Reinicie o computador para usá-las',
     },
 };
 
