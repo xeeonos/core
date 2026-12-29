@@ -1526,7 +1526,7 @@ class DockGlass extends Clutter.Actor {
             [container, ['showing', 'hiding']],
             [global.display, ['restacked', 'window-created']],
             [global.window_manager, ['switch-workspace']],
-            [Main.overview, ['showing', 'hiding']],
+            [Main.overview, ['showing', 'hiding', 'hidden']],
             [Main.layoutManager, ['monitors-changed']],
         ]) {
             for (const signal of signals) {
@@ -1632,7 +1632,7 @@ class DockGlass extends Clutter.Actor {
         }
         // Already there: several signals of one layout, or a frame in which
         // the dock did not move.
-        const placed = `${x} ${y} ${w} ${h} ${f} ${this._container.opacity}`;
+        const placed = `${x} ${y} ${w} ${h} ${f} ${this._container.opacity} ${Main.overview.visible}`;
         if (this.visible && placed === this._placed &&
             this._placedOn === Main.layoutManager.monitors &&
             this.get_next_sibling() === this._container)
@@ -2510,7 +2510,9 @@ class LightSidebars {
         this._changed();
         if (!this._logged) {
             this._logged = true;
-            console.log('XeeonOS Shell: light sidebar blur while workspaces slide');
+            const icons = [...this._backdrops.keys()].some(isDesktop);
+            console.log('XeeonOS Shell: light sidebar blur while workspaces slide, ' +
+                `desktop icons ${icons ? 'BLURRED TOO' : 'left alone'}`);
         }
     }
 
@@ -2557,13 +2559,18 @@ class LightSidebars {
     // Each window's backdrop, and what is behind it now.
     _place() {
         const overview = this._groups.size === 0;
-        const shown = global.get_window_actors() // from the bottom up
+        // From the bottom up. Windows of the other workspaces come before
+        // the desktop icons in GNOME's list, but are above them.
+        const actors = global.get_window_actors();
+        const shown = [...actors.filter(isDesktop), ...actors.filter(a => !isDesktop(a))]
             .map(actor => overview ? this._inOverview(actor) : this._onDesktop(actor))
             .filter(w => w);
         const kept = new Set();
         for (const [i, w] of shown.entries()) {
-            // Only GTK applications have glass sidebars.
-            if (!w.actor.meta_window.get_gtk_application_id())
+            // Only GTK applications have glass sidebars. Not the desktop
+            // icons: a clear window as big as the screen, which would show
+            // the blur on the whole desktop (27.0-1T44).
+            if (!w.actor.meta_window.get_gtk_application_id() || isDesktop(w.actor))
                 continue;
             kept.add(w.actor);
             const behind = [...w.wallpaper];
@@ -2671,6 +2678,11 @@ class LightSidebars {
         this._endId = 0;
         this._changed();
     }
+}
+
+// The window of the desktop icons (one per monitor, on all workspaces).
+function isDesktop(actor) {
+    return actor.meta_window?.get_window_type() === Meta.WindowType.DESKTOP;
 }
 
 // True when one of two windows can be seen behind the other.
