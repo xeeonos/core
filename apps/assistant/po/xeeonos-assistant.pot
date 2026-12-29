@@ -590,6 +590,9 @@ msgstr ""
 msgid "XeeonOS {version} · Select an option"
 msgstr ""
 
+msgid "Do not turn off the computer."
+msgstr ""
+
 msgid "The latest version of XeeonOS is already installed."
 msgstr ""
 

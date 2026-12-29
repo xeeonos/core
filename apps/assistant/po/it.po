@@ -341,6 +341,9 @@ msgstr "Installazione di XeeonOS"
 msgid "Do not turn off the computer during the installation."
 msgstr "Non spegnere il computer durante l'installazione."
 
+msgid "Do not turn off the computer."
+msgstr "Non spegnere il computer."
+
 msgid "Restart"
 msgstr "Riavvia"
 
