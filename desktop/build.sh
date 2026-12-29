@@ -15,8 +15,9 @@
 #   - the theme of GTK 3 applications (gtk3/): adw-gtk3 in the XeeonOS
 #     colours;
 #   - the sounds (sounds/): the theme Duetto and GNOME Shell's own files;
-#   - the glass module (glass/): marks the windows of libadwaita
-#     applications that show a sidebar (docs/desktop.md, "Glass");
+#   - the glass module (glass/): the XeeonOS colours and the glass of
+#     window sidebars in GTK 4 applications, the GTK 3 theme for dark mode
+#     and the accent colour, the palette of Ptyxis (docs/desktop.md);
 #   - "Open in Terminal" in Files (files-terminal/, docs/desktop.md,
 #     "Default terminal").
 # AppIndicator comes from Arch (gnome-shell-extension-appindicator).
@@ -67,9 +68,18 @@ install -Dm0644 "$here/icons/view-app-grid-user-symbolic.svg" \
 # The sounds.
 "$here/sounds/install.sh" "$root"
 
-# Glass: a GIO module (GIO_EXTRA_MODULES, environment.d and the Flatpak
-# override). It links only GLib, so the same file works in every Flatpak
-# runtime.
+# Glass and colours: a GIO module (GIO_EXTRA_MODULES, environment.d and the
+# Flatpak override). It links only GLib, so the same file works in every
+# Flatpak runtime. It also gives Ptyxis the XeeonOS palette, as a resource
+# of its own (/org/gnome/Ptyxis/palettes, where Ptyxis lists its palettes).
+palettes=$(mktemp -d)
+cp "$SRCDIR/mkosi.profiles/gnome/mkosi.extra/usr/share/xeeonos/ptyxis/xeeonos.palette" "$palettes/"
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<gresources>\n  <gresource prefix="/org/gnome/Ptyxis/palettes">\n    <file>xeeonos.palette</file>\n  </gresource>\n</gresources>\n' \
+    > "$palettes/palettes.gresource.xml"
+mkdir -p "$root/usr/share/xeeonos/ptyxis"
+glib-compile-resources --sourcedir="$palettes" --target="$root/usr/share/xeeonos/ptyxis/palettes.gresource" \
+    "$palettes/palettes.gresource.xml"
+rm -r "$palettes"
 mkdir -p "$root/usr/lib/xeeonos/gio-modules"
 # shellcheck disable=SC2046 # pkg-config prints several flags
 gcc -shared -fPIC -O2 -Wall -Wextra -Wno-unused-parameter -Werror -Wl,-z,relro,-z,now \
