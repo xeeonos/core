@@ -61,14 +61,15 @@ the defaults are in `zz-xeeonos.gschema.override`.
   application loads through `GIO_EXTRA_MODULES`: `environment.d` for native
   ones, the global Flatpak override for Flatpak ones, from a copy in
   `/var/lib/xeeonos` made at every boot by `xeeonos-flatpak-glass.service`,
-  since Flatpak keeps `/usr` out). No file is copied into the home: a
-  new XeeonOS brings its new look by itself, and the user's own choices
-  always win. Homes from before 27 may still hold the old copies; once, by
-  hand:
+  since Flatpak keeps `/usr` out). No file is copied into the home and no
+  setting of the user is written: a new XeeonOS brings its new look by
+  itself, and the user's own choices always win. Homes from before 27 may
+  still hold the old copies; once, by hand:
   `rm ~/.config/gtk-4.0/xeeonos.css ~/.config/gtk-4.0/gtk.css
   ~/.local/share/org.gnome.Ptyxis/palettes/xeeonos.palette` (keep your own
   lines of `gtk.css`, if you wrote any, and remove only its
-  `@import url("xeeonos.css");`).
+  `@import url("xeeonos.css");`) and `gsettings reset
+  org.gnome.desktop.interface gtk-theme`.
 - **Applications** (libadwaita, GTK 4.20 or newer): `xeeonos.css`,
   libadwaita's colour variables in the zinc greys, light and dark, for the
   whole application, above libadwaita's own style and below the
@@ -82,12 +83,15 @@ the defaults are in `zz-xeeonos.gschema.override`.
   (`desktop/gtk3`), which is
   [adw-gtk3](https://github.com/lassekongo83/adw-gtk3) (libadwaita's style
   for GTK 3, LGPL-2.1) in the same colours. GTK 3 follows neither the accent
-  colour nor dark mode, only the theme's name (GSettings `gtk-theme`):
-  XeeonOS Shell sets it when they change, and running applications change
-  at once. A theme of another name, set by the user, stays. Flatpak
-  applications get it from the global override (a copy in
-  `/var/lib/xeeonos/gtk3`, made by `xeeonos-flatpak-glass.service`). More in
-  `desktop/gtk3/README.md`, with the credits.
+  colour nor dark mode, only the theme's name: while the user's
+  `gtk-theme` is a theme of XeeonOS (`XeeonOS-slate` by default), the module
+  in each GTK 3 application reads dark mode and the accent colour from the
+  settings portal and uses the right theme in that application alone, at
+  once when they change; the setting itself is never written. A theme of
+  another name set by the user, `GTK_THEME` and High Contrast stay. Flatpak
+  applications get the themes from the global override (a copy in
+  `/var/lib/xeeonos/gtk3`). More in `desktop/gtk3/README.md`, with the
+  credits.
 - **Terminal**: Ptyxis with the XeeonOS palette (`xeeonos.palette`, default
   of new profiles), which the module adds to Ptyxis's own palettes (a
   resource under `/org/gnome/Ptyxis/palettes`,

@@ -4,7 +4,7 @@
  *
  * A GIO module, loaded by every GLib program that finds it in
  * GIO_EXTRA_MODULES: native applications (environment.d) and Flatpak ones
- * (global override, from /var/lib/xeeonos/gio-modules). It does two
+ * (global override, from /var/lib/xeeonos/gio-modules). It does three
  * things, each only where it applies:
  *
  * - Colours, GTK 4.20 or newer: the XeeonOS colours (xeeonos.css,
@@ -21,6 +21,12 @@
  *   and the sidebar a veil with a backdrop blur, which GTK hands to GNOME
  *   Shell (Wayland protocol ext-background-effect-v1, GNOME 51): GNOME
  *   blurs what is behind the sidebar. An older GTK cannot ask for it.
+ * - GTK 3: GTK 3 follows neither dark mode nor the accent colour, only the
+ *   name of a theme. While the user's theme is one of XeeonOS's
+ *   (desktop/gtk3), the program uses XeeonOS-<accent>[-dark] for the
+ *   system's settings (read from the settings portal, as Flatpak
+ *   applications see them too), in this program alone: nothing is written
+ *   anywhere. Any other theme, GTK_THEME or High Contrast: left as it is.
  *
  * Ptyxis (the terminal) gets the XeeonOS palette among its own (a resource
  * under /org/gnome/Ptyxis/palettes, from /usr/share/xeeonos/ptyxis).
@@ -71,6 +77,12 @@ static struct {
     gpointer (*display) (void);
     gpointer (*settings) (gpointer display);
 } css;
+
+/* GTK 3, found by its own name. */
+static struct {
+    gpointer (*settings) (void);
+    void (*reset) (gpointer settings, const char *name);
+} gtk3;
 
 static gboolean sidebars_on;     /* from glass.conf */
 static gboolean high_contrast;   /* libadwaita's, the system's setting */
@@ -422,10 +434,136 @@ start_gtk4 (gpointer display)
     start_glass ();
 }
 
+/* --- GTK 3: the theme for dark mode and the accent colour ------------------ */
+
+/* GNOME's accent colours (libadwaita's adw-accent-color.c): one theme each
+ * in desktop/gtk3. */
+static const char *const accents[] = {
+    "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate", NULL,
+};
+
+static struct {
+    char *theme;          /* the user's gtk-theme */
+    char *accent;         /* the accent colour's name */
+    gboolean dark;        /* org.freedesktop.appearance color-scheme 1 */
+    gboolean contrast;    /* org.freedesktop.appearance contrast 1 */
+    gboolean ours;        /* gtk-theme-name set by us in this program */
+} look;
+
+static void
+apply_gtk3 (void)
+{
+    gpointer settings = gtk3.settings ();
+    if (!settings || !look.theme)
+        return;
+    if (!g_str_has_prefix (look.theme, "XeeonOS") || look.contrast) {
+        /* The user's theme, or High Contrast: GTK's own choice. */
+        if (look.ours)
+            gtk3.reset (settings, "gtk-theme-name");
+        look.ours = FALSE;
+        return;
+    }
+    const char *accent = "slate";
+    if (look.accent && g_strv_contains (accents, look.accent))
+        accent = look.accent;
+    g_autofree char *name = g_strdup_printf ("XeeonOS-%s%s", accent, look.dark ? "-dark" : "");
+    g_autofree char *now = NULL;
+    g_object_get (settings, "gtk-theme-name", &now, NULL);
+    if (g_strcmp0 (now, name) != 0) {
+        g_object_set (settings, "gtk-theme-name", name, NULL);
+        note ("7", "XeeonOS glass: GTK 3 theme %s for %s", name, app_id ());
+    }
+    look.ours = TRUE;
+}
+
+/* One setting from the portal, as ReadAll and SettingChanged give it. */
+static void
+take_setting (const char *namespace, const char *key, GVariant *value)
+{
+    g_autoptr (GVariant) v = g_variant_is_of_type (value, G_VARIANT_TYPE_VARIANT)
+                                 ? g_variant_get_variant (value) : g_variant_ref (value);
+    if (strcmp (namespace, "org.gnome.desktop.interface") == 0) {
+        if (strcmp (key, "gtk-theme") == 0 && g_variant_is_of_type (v, G_VARIANT_TYPE_STRING)) {
+            g_free (look.theme);
+            look.theme = g_variant_dup_string (v, NULL);
+        }
+        else if (strcmp (key, "accent-color") == 0 && g_variant_is_of_type (v, G_VARIANT_TYPE_STRING)) {
+            g_free (look.accent);
+            look.accent = g_variant_dup_string (v, NULL);
+        }
+    }
+    else if (strcmp (namespace, "org.freedesktop.appearance") == 0 &&
+             g_variant_is_of_type (v, G_VARIANT_TYPE_UINT32)) {
+        if (strcmp (key, "color-scheme") == 0)
+            look.dark = g_variant_get_uint32 (v) == 1;
+        else if (strcmp (key, "contrast") == 0)
+            look.contrast = g_variant_get_uint32 (v) == 1;
+    }
+}
+
+static void
+on_setting_changed (GDBusConnection *bus, const char *sender, const char *path, const char *iface,
+                    const char *signal, GVariant *params, gpointer data)
+{
+    const char *namespace, *key;
+    g_autoptr (GVariant) value = NULL;
+    if (!g_variant_is_of_type (params, G_VARIANT_TYPE ("(ssv)")))
+        return;
+    g_variant_get (params, "(&s&sv)", &namespace, &key, &value);
+    take_setting (namespace, key, value);
+    apply_gtk3 ();
+}
+
+static void
+on_read_all (GObject *bus, GAsyncResult *result, gpointer data)
+{
+    g_autoptr (GVariant) reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (bus), result, NULL);
+    if (!reply)
+        return;
+    g_autoptr (GVariantIter) namespaces = NULL;
+    const char *namespace;
+    GVariantIter *keys;
+    g_variant_get (reply, "(a{sa{sv}})", &namespaces);
+    while (g_variant_iter_next (namespaces, "{&sa{sv}}", &namespace, &keys)) {
+        const char *key;
+        GVariant *value;
+        while (g_variant_iter_next (keys, "{&sv}", &key, &value)) {
+            take_setting (namespace, key, value);
+            g_variant_unref (value);
+        }
+        g_variant_iter_free (keys);
+    }
+    apply_gtk3 ();
+}
+
+static void
+start_gtk3 (void)
+{
+    /* GTK_THEME (the user's, for this program) wins over every setting. */
+    if (g_getenv ("GTK_THEME"))
+        return;
+    gtk3.settings = sym ("gtk_settings_get_default");
+    gtk3.reset = sym ("gtk_settings_reset_property");
+    if (!gtk3.settings || !gtk3.reset)
+        return;
+    g_autoptr (GDBusConnection) bus = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
+    if (!bus)
+        return;
+    g_dbus_connection_signal_subscribe (bus, "org.freedesktop.portal.Desktop",
+                                        "org.freedesktop.portal.Settings", "SettingChanged",
+                                        "/org/freedesktop/portal/desktop", NULL,
+                                        G_DBUS_SIGNAL_FLAGS_NONE, on_setting_changed, NULL, NULL);
+    const char *const namespaces[] = { "org.gnome.desktop.interface", "org.freedesktop.appearance", NULL };
+    g_dbus_connection_call (bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                            "org.freedesktop.portal.Settings", "ReadAll",
+                            g_variant_new ("(^as)", namespaces), G_VARIANT_TYPE ("(a{sa{sv}})"),
+                            G_DBUS_CALL_FLAGS_NONE, 5000, NULL, on_read_all, NULL);
+}
+
 /* --- Start ---------------------------------------------------------------- */
 
-/* From the main loop: GTK 4, once it has a display. A program that loads
- * GTK later than GIO (Python, JavaScript) has it by now. */
+/* From the main loop: GTK, once it has a display. A program that loads GTK
+ * later than GIO (Python, JavaScript) has it by now. */
 static gboolean
 start (gpointer data)
 {
@@ -436,6 +574,19 @@ start (gpointer data)
         if (fn.is_initialized () && css.display ()) {
             start_gtk4 (css.display ());
             return G_SOURCE_REMOVE;
+        }
+    }
+    else {
+        void *gtk3_library = dlopen ("libgtk-3.so.0", RTLD_LAZY | RTLD_NOLOAD);
+        if (gtk3_library) {
+            gtk_library = gtk3_library;
+            gpointer (*display) (void) = sym ("gdk_display_get_default");
+            if (display && display ()) {
+                start_gtk3 ();
+                return G_SOURCE_REMOVE;
+            }
+            gtk_library = NULL;
+            dlclose (gtk3_library);
         }
     }
     /* Not a GTK program after all, or GTK not up yet: a few more looks,

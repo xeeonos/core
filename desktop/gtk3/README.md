@@ -20,17 +20,21 @@ XeeonOS 27: GNOME's own blur, see `docs/desktop.md`).
 ## One theme per accent colour
 
 GTK 3 follows neither GNOME's accent colour nor its dark mode. It follows
-the name of its theme (GSettings `org.gnome.desktop.interface gtk-theme`),
-also while an application runs. So there is one small theme for each of
-GNOME's accent colours, light (`XeeonOS-slate`) and dark
-(`XeeonOS-slate-dark`), that imports the common one (`XeeonOS`) and sets
-the accent; XeeonOS Shell (`Gtk3Theme` in `desktop/shell/extension.js`)
-sets the right name when the user changes accent or mode. An application
-that asks GTK 3 for a dark look (video players) gets `gtk-dark.css`, also
-in light mode.
+the name of its theme, also while an application runs. So there is one
+small theme for each of GNOME's accent colours, light (`XeeonOS-slate`) and
+dark (`XeeonOS-slate-dark`), that imports the common one (`XeeonOS`) and
+sets the accent. The user's setting (GSettings `org.gnome.desktop.interface
+gtk-theme`, `XeeonOS-slate` by default) is never changed: while it names a
+theme of XeeonOS, the glass module (`desktop/glass`), in each GTK 3
+application, reads dark mode and the accent colour from the settings portal
+(native and Flatpak applications alike) and uses the right theme in that
+application alone, again whenever they change. An application that asks
+GTK 3 for a dark look (video players) gets `gtk-dark.css`, also in light
+mode.
 
-A theme that the user sets and that is not one of these stays. High
-Contrast (Accessibility) is GTK 3's own theme, whatever `gtk-theme` says.
+A theme that the user sets and that is not one of these stays, and so does
+`GTK_THEME`. High Contrast (Accessibility) is GTK 3's own theme, whatever
+`gtk-theme` says.
 `~/.config/gtk-3.0/gtk.css` is the user's: XeeonOS does not touch it.
 
 ## Flatpak

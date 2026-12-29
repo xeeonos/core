@@ -14,8 +14,6 @@
 // - the overview and the app grid over the blurred, darkened wallpaper.
 // - Straight to the desktop after login, also when the dock was enabled
 //   after the start.
-// - GTK 3 applications follow the accent colour and dark mode: the theme of
-//   desktop/gtk3 made for them.
 // - The workspace indicator (GNOME's popup when the workspace changes):
 //   off by default, above the dock when on (Settings > Multitasking).
 // - XeeonOS updates: an icon in the top bar while an update (system or
@@ -2318,7 +2316,7 @@ class OverviewGlass {
 
 // The glass module (desktop/glass, in every libadwaita application with
 // GTK 4.24 or newer) marks a window that shows a sidebar next to its
-// content; the application's xeeonos.css then makes that window's
+// content; glass.css (loaded by the module) then makes that window's
 // background clear, its content opaque and the sidebar a veil (85%) that
 // asks GTK for a backdrop blur. GTK hands that to GNOME Shell (Wayland
 // protocol ext-background-effect-v1, GNOME 51), which blurs, live, what is
@@ -2989,42 +2987,6 @@ class UpdateIndicator extends PanelMenu.Button {
     }
 });
 
-// --- The theme of GTK 3 applications --------------------------------------
-
-// GTK 3 knows neither GNOME's accent colour nor its dark mode, only the name
-// of a theme, which running applications follow at once: XeeonOS has one
-// theme per accent colour, light and dark (desktop/gtk3, XeeonOS-<accent>
-// and XeeonOS-<accent>-dark), and this keeps the name in step with the
-// settings. A theme that is not ours, chosen by the user, stays.
-class Gtk3Theme {
-    constructor() {
-        this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
-        for (const key of ['accent-color', 'color-scheme', 'gtk-theme'])
-            this._interface.connectObject(`changed::${key}`, () => this._sync(), this);
-        this._sync();
-    }
-
-    _sync() {
-        const now = this._interface.get_string('gtk-theme');
-        if (!now.startsWith('XeeonOS'))
-            return;
-        const dark = this._interface.get_string('color-scheme') === 'prefer-dark' ? '-dark' : '';
-        let name = `XeeonOS-${this._interface.get_string('accent-color')}${dark}`;
-        // An accent colour newer than our themes.
-        if (!GLib.file_test(`/usr/share/themes/${name}`, GLib.FileTest.IS_DIR))
-            name = `XeeonOS-slate${dark}`;
-        if (name === now)
-            return;
-        this._interface.set_string('gtk-theme', name);
-        console.log(`XeeonOS Shell: GTK 3 theme ${name}`);
-    }
-
-    destroy() {
-        this._interface.disconnectObject(this);
-        this._interface = null;
-    }
-}
-
 // --- The workspace indicator ----------------------------------------------
 
 // GNOME shows a small popup (dots, one per workspace) at the bottom of the
@@ -3166,7 +3128,6 @@ export default class XeeonosShell extends Extension {
         this._glass = new Glass(this._wallpaper);
         this._login = new LoginOverview();
         this._loginSound = new LoginSound();
-        this._gtk3Theme = new Gtk3Theme();
         this._workspaceIndicator = new WorkspaceIndicator();
         this._updates = new UpdateIndicator();
         Main.panel.addToStatusArea('xeeonos-updates', this._updates, 0, 'right');
@@ -3177,8 +3138,6 @@ export default class XeeonosShell extends Extension {
         this._login?.destroy();
         this._loginSound?.destroy();
         this._loginSound = null;
-        this._gtk3Theme?.destroy();
-        this._gtk3Theme = null;
         this._workspaceIndicator?.destroy();
         this._workspaceIndicator = null;
         this._glass?.destroy();

@@ -114,7 +114,7 @@ as_test gsettings get org.gnome.shell.extensions.xeeonos-dock show-mounts | sed 
 as_test gsettings get org.gnome.shell.extensions.xeeonos-desktop-icons show-trash | sed s,^,ICONS-trash-,
 as_test gsettings get org.gnome.shell favorite-apps | sed s,^,FAVORITES-,
 # Nothing of the look in the home (desktop/glass: from /usr): no copied
-# style sheets or palette.
+# style sheets or palette; the GTK 3 setting is checked below.
 test -e /home/test/.config/gtk-4.0/xeeonos.css || test -e /home/test/.config/gtk-4.0/gtk.css ||
     echo HOME-CLEAN-gtk4
 test -e /home/test/.local/share/org.gnome.Ptyxis/palettes/xeeonos.palette || echo HOME-CLEAN-palette
@@ -558,16 +558,25 @@ sleep 15
 pkill -u test -x nautilus || true
 sleep 5
 # GTK 3 applications (desktop/gtk3): the theme follows the accent colour and
-# dark mode, GTK 3 finds it and its colours, a theme of the user's stays;
-# Disks (GTK 3) in both modes, for the eye. GTK 4 (libadwaita): the
-# XeeonOS colours from /usr, light and dark, and the user's gtk.css over them.
-gtk3() { # <name>: the theme's name, and its colours as GTK 3 sees them
+# dark mode inside each application (the glass module, from the settings
+# portal) while the user's setting stays as it is, GTK 3 finds the theme and
+# its colours, a theme of the user's stays; Disks (GTK 3) in both modes, for
+# the eye. GTK 4 (libadwaita): the XeeonOS colours from /usr, light and
+# dark, and the user's gtk.css over them.
+gtk3() { # <name>: the setting, and the theme and colours that GTK 3 uses
     as_test gsettings get org.gnome.desktop.interface gtk-theme | sed "s,^,GTK3-$1-,"
     runuser -u test -- env $session_vars gjs -c 'imports.gi.versions.Gtk = "3.0";
-        const Gtk = imports.gi.Gtk;
+        const {Gtk, GLib} = imports.gi;
         Gtk.init(null);
-        const style = new Gtk.Window().get_style_context();
-        print(["window_bg_color", "accent_bg_color"].map(n => style.lookup_color(n)[1].to_string()).join(" "));' \
+        const window = new Gtk.Window();
+        GLib.timeout_add(0, 3000, () => {
+            const style = window.get_style_context();
+            print([Gtk.Settings.get_default().gtk_theme_name,
+                ...["window_bg_color", "accent_bg_color"].map(n => style.lookup_color(n)[1].to_string())].join(" "));
+            Gtk.main_quit();
+            return false;
+        });
+        Gtk.main();' \
         2>/tmp/gtk3.log | sed "s,^,GTK3-$1-colours ,"
     sed "s,^,GTK3-LOG-," /tmp/gtk3.log | tail -5
 }
@@ -606,7 +615,7 @@ pkill -u test -x gnome-disks || true
 as_test gsettings set org.gnome.desktop.interface gtk-theme Adwaita
 as_test gsettings reset org.gnome.desktop.interface color-scheme
 sleep 3
-as_test gsettings get org.gnome.desktop.interface gtk-theme | sed s,^,GTK3-user-,
+gtk3 user
 as_test gsettings reset org.gnome.desktop.interface gtk-theme
 runuser -u test -- mkdir -p /home/test/.config/gtk-4.0
 echo ':root { --window-fg-color: rgb(255 0 0); }' | runuser -u test -- tee /home/test/.config/gtk-4.0/gtk.css >/dev/null
@@ -946,10 +955,11 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "TERMINAL-IT-translated" \
     --expect "SETTINGS-page-applications-exit-0" \
     --expect "GTK3-light-'XeeonOS-slate'" \
-    --expect "GTK3-light-colours rgb\(250,250,250\) rgb\(111,131,150\)" \
-    --expect "GTK3-dark-'XeeonOS-teal-dark'" \
-    --expect "GTK3-dark-colours rgb\(30,30,33\) rgb\(33,144,164\)" \
+    --expect "GTK3-light-colours XeeonOS-slate rgb\(250,250,250\) rgb\(111,131,150\)" \
+    --expect "GTK3-dark-'XeeonOS-slate'" \
+    --expect "GTK3-dark-colours XeeonOS-teal-dark rgb\(30,30,33\) rgb\(33,144,164\)" \
     --expect "GTK3-user-'Adwaita'" \
+    --expect "GTK3-user-colours Adwaita " \
     --expect "GTK4-light-rgba\(24,24,27,0\.8\)" \
     --expect "GTK4-dark-rgb\(250,250,250\)" \
     --expect "GTK4-user-rgb\(255,0,0\)" \

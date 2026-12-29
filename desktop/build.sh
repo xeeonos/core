@@ -16,8 +16,8 @@
 #     colours;
 #   - the sounds (sounds/): the theme Duetto and GNOME Shell's own files;
 #   - the glass module (glass/): the XeeonOS colours and the glass of
-#     window sidebars in GTK 4 applications, the palette of Ptyxis
-#     (docs/desktop.md);
+#     window sidebars in GTK 4 applications, the GTK 3 theme for dark mode
+#     and the accent colour, the palette of Ptyxis (docs/desktop.md);
 #   - "Open in Terminal" in Files (files-terminal/, docs/desktop.md,
 #     "Default terminal").
 # AppIndicator comes from Arch (gnome-shell-extension-appindicator).
