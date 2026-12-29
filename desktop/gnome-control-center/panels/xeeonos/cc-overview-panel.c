@@ -227,7 +227,7 @@ state_read (JsonObject *state, gpointer data)
         g_ptr_array_add (off, (gpointer) "Secure Boot");
     if (off->len == 0) {
         adw_action_row_set_subtitle (ADW_ACTION_ROW (self->security),
-                                     XE_("Encryption, firewall and Secure Boot on"));
+                                     XE_("Encryption, firewall and Secure Boot are on"));
     } else {
         g_autofree char *list = NULL;
         g_autofree char *text = NULL;
@@ -243,14 +243,14 @@ state_read (JsonObject *state, gpointer data)
     health = xe_arr (state, "health");
     adw_action_row_set_subtitle (ADW_ACTION_ROW (self->health),
                                  health != NULL && json_array_get_length (health) > 0
-                                     ? XE_("There is a problem: open for details")
+                                     ? XE_("A problem was found. Click for details.")
                                      : XE_("In good shape"));
 
     /* Snapshots: the newest ("2026-12-22_180000-before-26.12.7"). */
     snapshots = xe_arr (state, "snapshots");
     if (snapshots == NULL || json_array_get_length (snapshots) == 0) {
         adw_action_row_set_subtitle (ADW_ACTION_ROW (self->snapshots),
-                                     XE_("None yet: one is taken before every update"));
+                                     XE_("None yet. One is created automatically before each update"));
     } else {
         const char *name = json_array_get_string_element (snapshots, json_array_get_length (snapshots) - 1);
         int y, mo, d, h, mi, s;
@@ -289,7 +289,7 @@ extensions_read (gboolean ok, const char *out, const char *err, gpointer data)
         text = g_strdup_printf (g_dngettext (XE_DOMAIN, "%u on", "%u on", on), on);
         adw_action_row_set_subtitle (ADW_ACTION_ROW (self->extensions), text);
     } else {
-        adw_action_row_set_subtitle (ADW_ACTION_ROW (self->extensions), XE_("Software added on top of the system"));
+        adw_action_row_set_subtitle (ADW_ACTION_ROW (self->extensions), XE_("Optional software that adds features to the system"));
     }
     g_object_unref (self);
 }

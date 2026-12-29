@@ -46,7 +46,7 @@ static void
 recovery_clicked (GtkWidget *any)
 {
     xe_confirm (any, XE_("Restart into Recovery?"),
-                XE_("Recovery can reinstall XeeonOS, go back to the previous version, bring back a snapshot or erase everything. The computer restarts now: save your work first."),
+                XE_("From Recovery you can reinstall XeeonOS, go back to the previous version, restore a snapshot or erase all data. The computer will restart now, so save your work first."),
                 XE_("_Restart"), TRUE, G_CALLBACK (recovery_confirmed), any);
 }
 
@@ -120,13 +120,13 @@ snapshots_state (JsonObject *state, gpointer data)
             /* Translators: "Today, 10:12 · automatic". */
             subtitle = g_strdup_printf (XE_("%s · automatic"), date);
         } else {
-            title = g_strdup (XE_("Taken by hand"));
+            title = g_strdup (XE_("Created manually"));
             subtitle = g_strdup (date);
         }
         adw_preferences_group_add (s->list, xe_row (title, subtitle, "document-open-recent-symbolic"));
     }
     if (n == 0)
-        adw_preferences_group_add (s->list, xe_row (XE_("None yet"), XE_("One is taken before every update."), NULL));
+        adw_preferences_group_add (s->list, xe_row (XE_("None yet"), XE_("One is created automatically before each update."), NULL));
     g_object_unref (s->page);
 }
 
@@ -143,10 +143,10 @@ taken (gboolean ok, const char *out, const char *err, gpointer data)
 
     gtk_widget_set_sensitive (s->take, TRUE);
     if (ok)
-        xe_toast (GTK_WIDGET (s->list), XE_("Snapshot taken"));
+        xe_toast (GTK_WIDGET (s->list), XE_("Snapshot created"));
     else if (!xe_cancelled (err)) {
-        g_autofree char *why = xe_error_text (err, XE_("It did not work."));
-        xe_alert (GTK_WIDGET (s->page), XE_("No snapshot was taken"), why);
+        g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
+        xe_alert (GTK_WIDGET (s->page), XE_("No snapshot was created"), why);
     }
     snapshots_refresh (s);
     g_object_unref (s->page);
@@ -172,11 +172,11 @@ xe_snapshots_page_new (void)
     s->page = xe_page_new (XE_("Snapshots"), "xeeonos-snapshots", &prefs);
     g_object_set_data_full (G_OBJECT (s->page), "xe-snapshots", s, g_free);
     /* As GNOME\'s own pages: what the page is about, at its top. */
-    adw_preferences_page_set_description (prefs, XE_("Copies of the settings and of the files of every user, taken by themselves before every update. They take room only for what changed since."));
+    adw_preferences_page_set_description (prefs, XE_("Snapshots of every user's settings and files, created automatically before each update. They only use space for what has changed since."));
 
     s->list = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (s->list, XE_("Snapshots"));
-    adw_preferences_group_set_description (s->list, XE_("The newest three are kept."));
+    adw_preferences_group_set_description (s->list, XE_("The three most recent are kept."));
     content = adw_button_content_new ();
     adw_button_content_set_icon_name (ADW_BUTTON_CONTENT (content), "list-add-symbolic");
     adw_button_content_set_label (ADW_BUTTON_CONTENT (content), XE_("_Take Now"));
@@ -189,8 +189,8 @@ xe_snapshots_page_new (void)
     adw_preferences_page_add (prefs, s->list);
 
     group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
-    row = xe_row (XE_("Bring Back a Snapshot"),
-                  XE_("Restart into Recovery: the current state is saved first."), "dialog-information-symbolic");
+    row = xe_row (XE_("Restore a Snapshot"),
+                  XE_("Restarts into Recovery. The current state is saved first."), "dialog-information-symbolic");
     button = row_button (row, XE_("_Restart…"));
     g_signal_connect_swapped (button, "clicked", G_CALLBACK (recovery_clicked), button);
     adw_preferences_group_add (group, row);
@@ -227,11 +227,11 @@ health_state (JsonObject *state, gpointer data)
     gtk_image_set_from_icon_name (GTK_IMAGE (h->icon), n == 0 ? "xeeonos-up-to-date-symbolic" : "dialog-warning-symbolic");
     gtk_widget_remove_css_class (h->icon, n == 0 ? "warning" : "success");
     gtk_widget_add_css_class (h->icon, n == 0 ? "success" : "warning");
-    adw_preferences_row_set_title (ADW_PREFERENCES_ROW (h->title), n == 0 ? XE_("The disk is in good shape") : XE_("The disk has a problem"));
+    adw_preferences_row_set_title (ADW_PREFERENCES_ROW (h->title), n == 0 ? XE_("The disk is in good shape") : XE_("A problem was found on the disk"));
     for (guint i = 0; i < n; i++)
         adw_preferences_group_add (h->problems, xe_row (json_array_get_string_element (list, i), NULL, NULL));
     adw_preferences_group_set_description (h->problems, n == 0 ? NULL
-                                           : XE_("Copy your files somewhere else (another disk, the cloud), then create a report in Startup & Recovery."));
+                                           : XE_("Back up your files to another disk or to the cloud, then create a report in Startup & Recovery."));
     gtk_widget_set_visible (GTK_WIDGET (h->problems), n > 0);
     g_object_unref (h->page);
 }
@@ -249,7 +249,7 @@ checked_now (gboolean ok, const char *out, const char *err, gpointer data)
 
     gtk_widget_set_sensitive (h->check, TRUE);
     if (!ok && !xe_cancelled (err)) {
-        g_autofree char *why = xe_error_text (err, XE_("It did not work."));
+        g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
         xe_alert (GTK_WIDGET (h->page), XE_("Could not check the disk"), why);
     } else if (ok) {
         xe_toast (GTK_WIDGET (h->problems), XE_("Checked now"));
@@ -278,7 +278,7 @@ xe_health_page_new (void)
     h->page = xe_page_new (XE_("Disk Health"), "xeeonos-health", &prefs);
     g_object_set_data_full (G_OBJECT (h->page), "xe-health", h, g_free);
     /* As GNOME\'s own pages: what the page is about, at its top. */
-    adw_preferences_page_set_description (prefs, XE_("Checked every day: errors of the file system (Btrfs) and the disk's own report (SMART). A notice appears when something is wrong."));
+    adw_preferences_page_set_description (prefs, XE_("Checked daily for file system errors (Btrfs) and disk health data (SMART). You will be notified if a problem is found."));
 
     group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     row = adw_action_row_new ();
@@ -331,7 +331,7 @@ menu_subtitle (Recovery *r)
     g_autofree char *text = NULL;
 
     if (r->seconds == 0)
-        text = g_strdup (XE_("Hidden: hold a key at power on to see it."));
+        text = g_strdup (XE_("Hidden. Hold down a key while the computer starts to show it."));
     else
         text = g_strdup_printf (g_dngettext (XE_DOMAIN, "Shown for %d second at power on.", "Shown for %d seconds at power on.", r->seconds), r->seconds);
     adw_action_row_set_subtitle (ADW_ACTION_ROW (r->menu), text);
@@ -361,10 +361,10 @@ recovery_state (JsonObject *state, gpointer data)
         g_autofree char *name = xe_version_labeled (previous);
         g_autofree char *plain = xe_version_display (previous);
         g_autofree char *subject = g_strcmp0 (name, plain) != 0 ? g_strconcat (name, ",", NULL) : g_strdup (name);
-        g_autofree char *text = g_strdup_printf (XE_("XeeonOS %s starts at the next restart. Your files and settings are not touched."), subject);
+        g_autofree char *text = g_strdup_printf (XE_("XeeonOS %s will start at the next restart. Your files and settings are not changed."), subject);
         adw_action_row_set_subtitle (ADW_ACTION_ROW (r->previous), text);
     } else {
-        adw_action_row_set_subtitle (ADW_ACTION_ROW (r->previous), XE_("The version before this one starts at the next restart. Your files and settings are not touched."));
+        adw_action_row_set_subtitle (ADW_ACTION_ROW (r->previous), XE_("The previous version will start at the next restart. Your files and settings are not changed."));
     }
     g_object_unref (r->page);
 }
@@ -384,7 +384,7 @@ menu_applied (gboolean ok, const char *out, const char *err, gpointer data)
     if (ok)
         xe_toast (GTK_WIDGET (r->menu), XE_("Saved"));
     else if (!xe_cancelled (err)) {
-        g_autofree char *why = xe_error_text (err, XE_("It did not work."));
+        g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
         xe_alert (GTK_WIDGET (r->page), XE_("Could not change the boot menu"), why);
     }
     recovery_refresh (r);
@@ -415,14 +415,14 @@ rolled_back (gboolean ok, const char *out, const char *err, gpointer data)
     gtk_widget_set_sensitive (r->back, TRUE);
     if (ok) {
         AdwDialog *dialog = adw_alert_dialog_new (XE_("Restart Now?"),
-                                                  XE_("The previous version starts at the next restart."));
+                                                  XE_("The previous version will start at the next restart."));
         adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog), "later", XE_("_Later"), "restart", XE_("_Restart Now"), NULL);
         adw_alert_dialog_set_response_appearance (ADW_ALERT_DIALOG (dialog), "restart", ADW_RESPONSE_SUGGESTED);
         g_signal_connect (dialog, "response::restart", G_CALLBACK (xe_reboot), NULL);
         adw_dialog_present (dialog, GTK_WIDGET (r->page));
     } else if (!xe_cancelled (err)) {
-        g_autofree char *why = xe_error_text (err, XE_("It did not work."));
-        xe_alert (GTK_WIDGET (r->page), XE_("Could not go back"), why);
+        g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
+        xe_alert (GTK_WIDGET (r->page), XE_("Could not go back to the previous version"), why);
     }
     g_object_unref (r->page);
 }
@@ -440,7 +440,7 @@ static void
 back_clicked (Recovery *r)
 {
     xe_confirm (GTK_WIDGET (r->page), XE_("Go Back to the Previous Version?"),
-                XE_("This version is turned off until the next update, which installs it again. Your files and settings are not touched."),
+                XE_("This version stays disabled until the next update installs it again. Your files and settings are not changed."),
                 XE_("_Go Back"), TRUE, G_CALLBACK (back_confirmed), r);
 }
 
@@ -472,7 +472,7 @@ open_folder (GtkWidget *button, const char *path)
 static void
 report_saved (GtkWidget *page, const char *path)
 {
-    g_autofree char *body = g_strdup_printf (XE_("Attach it to the report of the problem. It holds versions, disks and logs, no passwords, keys or personal files.\n\n%s"), path);
+    g_autofree char *body = g_strdup_printf (XE_("Attach this file to your problem report. It contains version information, disk details and logs, but no passwords, keys or personal files.\n\n%s"), path);
     AdwDialog *dialog = adw_alert_dialog_new (XE_("Report Created"), body);
     GtkWidget *show = gtk_button_new_with_mnemonic (XE_("_Show in Files"));
 
@@ -530,7 +530,7 @@ reported (gboolean ok, const char *out, const char *err, gpointer data)
         if (at == NULL) {
             if (folder != NULL)
                 g_rmdir (folder);
-            xe_alert (GTK_WIDGET (r->page), XE_("No report was created"), XE_("It did not work."));
+            xe_alert (GTK_WIDGET (r->page), XE_("No report was created"), XE_("The operation failed."));
             g_object_unref (r->page);
             return;
         }
@@ -550,7 +550,7 @@ reported (gboolean ok, const char *out, const char *err, gpointer data)
         g_object_unref (dialog);
         return;
     } else if (!xe_cancelled (err)) {
-        g_autofree char *why = xe_error_text (err, XE_("It did not work."));
+        g_autofree char *why = xe_error_text (err, XE_("The operation failed."));
         xe_alert (GTK_WIDGET (r->page), XE_("No report was created"), why);
     }
     if (folder != NULL)
@@ -589,7 +589,7 @@ xe_recovery_page_new (void)
 
     group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (group, XE_("Startup"));
-    adw_preferences_group_set_description (group, XE_("Changing it asks for the password of an administrator."));
+    adw_preferences_group_set_description (group, XE_("Changing this setting requires an administrator password."));
     choices = gtk_string_list_new (NULL);
     gtk_string_list_append (choices, XE_("Hidden"));
     gtk_string_list_append (choices, XE_("3 seconds"));
@@ -613,7 +613,7 @@ xe_recovery_page_new (void)
     g_signal_connect_swapped (r->back, "clicked", G_CALLBACK (back_clicked), r);
     adw_preferences_group_add (group, r->previous);
     row = xe_row (XE_("Restart into Recovery"),
-                  XE_("Reinstall, bring back a snapshot, open a shell, erase everything."), "system-reboot-symbolic");
+                  XE_("Reinstall, restore a snapshot, open a shell or erase all data."), "system-reboot-symbolic");
     button = row_button (row, XE_("_Restart…"));
     g_signal_connect_swapped (button, "clicked", G_CALLBACK (recovery_clicked), button);
     adw_preferences_group_add (group, row);
@@ -622,7 +622,7 @@ xe_recovery_page_new (void)
     group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (group, XE_("Report a Problem"));
     row = xe_row (XE_("Create a Report"),
-                  XE_("Versions, disks and logs in one file, to attach to the report of a problem."), "text-x-generic-symbolic");
+                  XE_("Saves version information, disk details and logs in a single file to attach to a problem report."), "text-x-generic-symbolic");
     r->report = row_button (row, XE_("C_reate…"));
     g_signal_connect_swapped (r->report, "clicked", G_CALLBACK (report_clicked), r);
     adw_preferences_group_add (group, row);

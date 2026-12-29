@@ -144,7 +144,7 @@ fn note_for(
         return Some(Note {
             key: format!("installed {v}"),
             title,
-            body: tr("Restart the computer to start using it."),
+            body: tr("Restart the computer to start using the new version."),
             restart: true,
         });
     }
@@ -153,7 +153,7 @@ fn note_for(
         return Some(Note {
             key: format!("restart {}", restart.join(" ")),
             title: tr("System extensions are ready"),
-            body: tr("Restart the computer to finish the changes to: {names}.")
+            body: tr("Restart the computer to finish applying the changes to: {names}.")
                 .replace("{names}", &restart.join(", ")),
             restart: true,
         });
@@ -171,7 +171,7 @@ fn note_for(
                 } else {
                     tr("Stable")
                 };
-                tr("Installing it moves this computer to the {channel} channel. Open Settings to install it.")
+                tr("Installing it switches this computer to the {channel} channel. Open Settings to install it.")
                     .replace("{channel}", &name)
             }
             _ => tr("Open Settings to install it."),

@@ -452,7 +452,7 @@ unit_called (GObject *source, GAsyncResult *res, gpointer user_data)
         else if (g_error_matches (error, G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED) ||
                  strstr (error->message, "nteractive authentication required") != NULL ||
                  strstr (error->message, "not authorized") != NULL)
-            ud->done (FALSE, XE_("The password of an administrator is needed."), ud->data);
+            ud->done (FALSE, XE_("An administrator password is required."), ud->data);
         else
             ud->done (FALSE, error->message, ud->data);
     }

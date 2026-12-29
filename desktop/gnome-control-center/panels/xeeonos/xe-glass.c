@@ -56,7 +56,7 @@ high_contrast_changed (GlassPage *page)
 {
     adw_preferences_group_set_description (page->master,
                                            g_settings_get_boolean (page->a11y, "high-contrast")
-                                               ? XE_("Off while High Contrast is on (Accessibility)")
+                                               ? XE_("Turned off while High Contrast is on (Accessibility)")
                                                : NULL);
 }
 
@@ -89,7 +89,7 @@ glass_page_new (void)
 
     page->master = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     master = part_row (page, page->master, "glass", XE_("_Glass Effect"),
-                       XE_("Blurred background behind the parts chosen below"));
+                       XE_("Blurs the background behind the parts selected below"));
     adw_preferences_page_add (prefs, page->master);
     g_signal_connect_swapped (page->a11y, "changed::high-contrast", G_CALLBACK (high_contrast_changed), page);
     high_contrast_changed (page);
@@ -97,11 +97,11 @@ glass_page_new (void)
     where = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     /* TRANSLATORS: title of the group of the parts of the desktop that can be glass. */
     adw_preferences_group_set_title (where, XE_("Where"));
-    part_row (page, where, "glass-top-bar", XE_("_Top Bar"), XE_("Over the background, when no window touches it"));
+    part_row (page, where, "glass-top-bar", XE_("_Top Bar"), XE_("When no window is touching the top bar"));
     part_row (page, where, "glass-dock", XE_("_Dock"), NULL);
-    part_row (page, where, "glass-menus", XE_("_Menus"), XE_("Quick settings, calendar and the menus of the top bar"));
+    part_row (page, where, "glass-menus", XE_("_Menus"), XE_("Quick settings, calendar and top bar menus"));
     part_row (page, where, "glass-overview", XE_("_Overview and App Grid"), NULL);
-    part_row (page, where, "glass-sidebars", XE_("Window _Sidebars"), XE_("Only in apps designed for GNOME"));
+    part_row (page, where, "glass-sidebars", XE_("Window _Sidebars"), XE_("Only in apps built for GNOME"));
     g_object_bind_property (master, "active", where, "sensitive", G_BINDING_SYNC_CREATE);
     adw_preferences_page_add (prefs, where);
     return nav;
