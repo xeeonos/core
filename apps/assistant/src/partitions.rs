@@ -439,7 +439,9 @@ impl Editor {
             format!(
                 "<b>{}</b>: {}",
                 tr("Ready"),
-                glib::markup_escape_text(&tr("nothing is written before the summary."))
+                glib::markup_escape_text(&tr(
+                    "no changes are made until you confirm them in the summary."
+                ))
             )
         } else {
             format!(
@@ -451,7 +453,7 @@ impl Editor {
         if layout["boot"] == "xbootldr" {
             text.push('\n');
             text.push_str(&glib::markup_escape_text(&tr(
-                "A boot partition (1 GiB) is added by itself: the EFI partition is too small for the kernels.",
+                "The EFI partition is too small for the kernels, so a 1 GiB boot partition will also be created.",
             )));
         }
         self.hint.set_markup(&text);
@@ -489,12 +491,12 @@ impl Editor {
             "xeeonos" => sub.push(format!(
                 "{} · {}",
                 ui::human(size),
-                tr("system (two copies) + encrypted user data")
+                tr("system (two copies) and encrypted user data")
             )),
             "new-esp" => sub.push(format!(
                 "{} · {}",
                 ui::human(size),
-                tr("from the space for XeeonOS")
+                tr("taken from the space for XeeonOS")
             )),
             "boot" => sub.push(format!(
                 "{} · {}",
@@ -638,41 +640,43 @@ impl Editor {
 fn translate_error(e: &str) -> String {
     let words: Vec<&str> = e.split(' ').collect();
     if e == "choose the EFI System Partition (or create a new one)" {
-        return tr("Choose the EFI partition (or create a new one).");
+        return tr("Select the EFI partition, or create a new one.");
     }
     if e == "choose the space for XeeonOS" {
-        return tr("Choose the space for XeeonOS: a free area, or a partition to give to XeeonOS.");
+        return tr(
+            "Select where to install XeeonOS: an area of free space, or a partition to use for XeeonOS.",
+        );
     }
     if let Some(rest) = e.strip_prefix("XeeonOS needs at least ")
         && let Some((min, chosen)) = rest.split_once("; the space chosen is ")
     {
-        return tr("XeeonOS needs at least {min}; the space chosen is {size}.")
+        return tr("XeeonOS requires at least {min}, but the selected space is {size}.")
             .replace("{min}", min)
             .replace("{size}", chosen);
     }
     if e.contains(" would stay free: ")
         && let Some((head, _)) = e.split_once(" at ")
     {
-        return tr("{size} would stay free: give it to XeeonOS or create a partition there (XeeonOS takes all the free space at its first start).")
+        return tr("{size} would remain unallocated. Assign it to XeeonOS or create a partition there, because XeeonOS uses all unallocated space at the first startup.")
             .replace("{size}", head);
     }
     if e.starts_with("the space for XeeonOS (") && e.ends_with("is not free space") {
-        return tr("The space for XeeonOS is not free space.");
+        return tr("The space selected for XeeonOS is not free.");
     }
     if e.ends_with("(its files need the space)")
         && let Some(min) = e.split(" cannot be smaller than ").nth(1)
     {
-        return tr("{name} cannot be smaller than {min}: its files need the space.")
+        return tr("{name} cannot be smaller than {min}, because its files need that space.")
             .replace("{name}", words[0].trim_start_matches("/dev/"))
             .replace("{min}", min.trim_end_matches(" (its files need the space)"));
     }
     if e.contains(" partition of another system: delete it") {
-        return tr("{name} belongs to another system of a kind XeeonOS uses for itself: delete it, or XeeonOS would take it for its own.")
+        return tr("{name} belongs to another system, but its partition type is reserved for XeeonOS. To install on this disk, you must delete it.")
             .replace("{name}", words[0].trim_start_matches("/dev/"));
     }
     if e.contains("has an old MBR partition table") {
         return tr(
-            "The disk has an old MBR partition table: the partition editor works only on GPT disks.",
+            "This disk uses an MBR partition table. The partition editor only supports GPT disks.",
         );
     }
     e.to_string()
@@ -781,7 +785,7 @@ fn resize_dialog(e: &REd, node: &str) {
     let node = node.to_string();
     let title = p["title"].as_str().unwrap_or("").to_string();
     glib::spawn_future_local(async move {
-        let body = tr("{name}: {size} now, at least {min} (its files need the space). The space freed comes after it.")
+        let body = tr("{name}: currently {size}, minimum {min} (the space used by its files). The freed space will be placed after the partition.")
             .replace("{name}", &title)
             .replace("{size}", &ui::human(size))
             .replace("{min}", &ui::human(min));
@@ -819,8 +823,8 @@ fn create_dialog(e: &REd, start: u64, size: u64) {
     let fs_names = [
         tr("ext4 (Linux)"),
         tr("NTFS (Windows)"),
-        tr("exFAT (every system)"),
-        tr("FAT32 (every system)"),
+        tr("exFAT (all systems)"),
+        tr("FAT32 (all systems)"),
     ];
     let names: Vec<&str> = fs_names.iter().map(String::as_str).collect();
     let fs_row = adw::ComboRow::builder()
@@ -841,7 +845,7 @@ fn create_dialog(e: &REd, start: u64, size: u64) {
         if !dialog(
             &e,
             &tr("New Partition"),
-            &tr("In the free space."),
+            &tr("The partition will be created in the free space."),
             &rows,
             &tr("Create"),
         )
@@ -886,7 +890,7 @@ fn size_dialog(e: &REd) {
     let s = spin(min, max, xz);
     let e = e.clone();
     glib::spawn_future_local(async move {
-        let body = tr("At least {min}. What stays free must then get a partition: XeeonOS takes all the free space at its first start.")
+        let body = tr("Minimum {min}. Any space left unallocated must be assigned to a partition, because XeeonOS uses all unallocated space at the first startup.")
             .replace("{min}", &ui::human(min));
         if !dialog(
             &e,

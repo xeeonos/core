@@ -545,7 +545,7 @@ pub async fn xctl_json(args: &[&str]) -> Result<serde_json::Value, String> {
 
 /// An error of xctl, without its name in front.
 pub fn xctl_error(errors: &str) -> String {
-    xeeonos_apps_common::xctl_message(errors).unwrap_or_else(|| tr("Something went wrong."))
+    xeeonos_apps_common::xctl_message(errors).unwrap_or_else(|| tr("An error occurred."))
 }
 
 /// The status file xctl writes while it works (`key=value` lines).
@@ -685,12 +685,12 @@ pub fn close(ctx: &Rcx) {
     glib::spawn_future_local(async move {
         let body = match (ctx.mode, ctx.closing.get()) {
             (Mode::Install, Closing::Untouched) => {
-                tr("XeeonOS is not installed: nothing changes on the disks.")
+                tr("XeeonOS has not been installed. No changes have been made to the disks.")
             }
             (_, Closing::Broken) => tr(
-                "The installation is not finished: XeeonOS will not start from this disk until you install it again.",
+                "The installation is incomplete. XeeonOS will not start from this disk until you run the installation again.",
             ),
-            (Mode::Recovery, Closing::Untouched) => tr("The computer starts XeeonOS again."),
+            (Mode::Recovery, Closing::Untouched) => tr("The computer will restart into XeeonOS."),
             _ => String::new(),
         };
         let dialog = adw::AlertDialog::new(Some(&tr("Restart the computer?")), Some(&body));

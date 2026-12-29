@@ -224,7 +224,7 @@ fn language_page(s: &RSetup, step: Option<(u32, u32)>, next: Rc<dyn Fn()>) -> ad
         "language",
         step,
         &tr("Welcome to XeeonOS"),
-        &tr("Choose your language"),
+        &tr("Select your language"),
         &list,
         Some(&button),
     );
@@ -262,7 +262,7 @@ fn keyboard_page(s: &RSetup, step: Option<(u32, u32)>, next: Rc<dyn Fn()>) -> ad
         "keyboard",
         step,
         &tr("Keyboard"),
-        &tr("Choose the keyboard layout"),
+        &tr("Select your keyboard layout"),
         &list,
         Some(&button),
     );
@@ -333,7 +333,7 @@ fn timezone_page(s: &RSetup, step: Option<(u32, u32)>, next: Rc<dyn Fn()>) -> ad
         "timezone",
         step,
         &tr("Time Zone"),
-        &tr("The clock follows it"),
+        &tr("Select your time zone. The date and time will be set accordingly."),
         &body,
         Some(&button),
     );
@@ -346,7 +346,7 @@ fn apps_page(s: &RSetup, step: Option<(u32, u32)>, next: Rc<dyn Fn()>) -> adw::N
     let row = adw::SwitchRow::builder()
         .title(tr("Install the default applications"))
         .subtitle(tr(
-            "Any of them can be removed later, and others added, with Software.",
+            "You can remove them or install others at any time from Software.",
         ))
         .active(s.apps.get())
         .build();
@@ -360,9 +360,7 @@ fn apps_page(s: &RSetup, step: Option<(u32, u32)>, next: Rc<dyn Fn()>) -> adw::N
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.append(&list);
     body.append(&ui::note(&tr(
-        "Web browser, mail, text editor, image and document viewers, calculator, videos, \
-         camera, calendar, contacts and a few more, from Flathub. They are downloaded in \
-         the background as soon as there is a network connection.",
+        "Web browser, email, text editor, image and document viewers, calculator, video player, camera, calendar, contacts and a few others, from Flathub. They will be downloaded in the background as soon as a network connection is available.",
     )));
     let button = ui::next_button(&tr("Next"));
     let page = ui::page(
@@ -434,16 +432,14 @@ fn account_page(s: &RSetup, step: Option<(u32, u32)>, next: Rc<dyn Fn()>) -> adw
         .title(tr("Password"))
         .build();
     let pw2 = adw::PasswordEntryRow::builder()
-        .title(tr("Repeat the password"))
+        .title(tr("Confirm the password"))
         .build();
     pws.append(&pw1);
     pws.append(&pw2);
     let admin_list = ui::boxed_list();
     let admin = adw::SwitchRow::builder()
         .title(tr("Administrator"))
-        .subtitle(tr(
-            "Can install updates and change the system settings (sudo).",
-        ))
+        .subtitle(tr("Can install updates and change system settings (sudo)."))
         .active(s.admin.get())
         .build();
     admin_list.append(&admin);
@@ -462,7 +458,7 @@ fn account_page(s: &RSetup, step: Option<(u32, u32)>, next: Rc<dyn Fn()>) -> adw
         "account",
         step,
         &tr("Your Account"),
-        &tr("With this account you log in to the computer."),
+        &tr("You will use this account to log in to the computer."),
         &body,
         Some(&button),
     );
@@ -485,10 +481,12 @@ fn account_page(s: &RSetup, step: Option<(u32, u32)>, next: Rc<dyn Fn()>) -> adw
                 Some(String::new())
             } else if !valid_user(&u) {
                 Some(tr(
-                    "A user name starts with a lowercase letter and has lowercase letters, digits, '-' and '_' only.",
+                    "The user name must start with a lowercase letter and can only contain lowercase letters, digits, '-' and '_'.",
                 ))
             } else if !valid_hostname(&host.text()) {
-                Some(tr("A computer name has letters, digits and '-' only."))
+                Some(tr(
+                    "The computer name can only contain letters, digits and '-'.",
+                ))
             } else if pw1.text().is_empty() {
                 Some(String::new())
             } else if pw1.text() != pw2.text() {
@@ -561,7 +559,7 @@ fn disk_password_page(
     other.set_active(!s.same_disk_password.get());
     let same_row = adw::ActionRow::builder()
         .title(tr("Use the account password"))
-        .subtitle(tr("One password less to remember"))
+        .subtitle(tr("One less password to remember"))
         .activatable_widget(&same)
         .build();
     same_row.add_prefix(&same);
@@ -577,7 +575,7 @@ fn disk_password_page(
         .title(tr("Disk password"))
         .build();
     let pw2 = adw::PasswordEntryRow::builder()
-        .title(tr("Repeat the password"))
+        .title(tr("Confirm the password"))
         .build();
     pws.append(&pw1);
     pws.append(&pw2);
@@ -586,7 +584,7 @@ fn disk_password_page(
     let tpm = adw::SwitchRow::builder()
         .title(tr("Unlock with the security chip (TPM)"))
         .subtitle(tr(
-            "Only with Secure Boot on: the password is needed only if something changes.",
+            "Requires Secure Boot. The password is only asked for if the boot configuration changes.",
         ))
         .active(s.tpm.get())
         .build();
@@ -597,7 +595,7 @@ fn disk_password_page(
     body.append(&pws);
     body.append(&tpm_list);
     body.append(&ui::note(&tr(
-        "At the start it is typed with the keyboard layout of the system.",
+        "At startup, the password is typed using the system keyboard layout.",
     )));
     let button = ui::next_button(&tr("Next"));
     let page = ui::page(
@@ -605,7 +603,9 @@ fn disk_password_page(
         "disk-password",
         step,
         &tr("Disk Password"),
-        &tr("You chose to ask for a password at every start. Without it, the disk cannot be read."),
+        &tr(
+            "You chose to require a password at every startup. Without it, the disk cannot be unlocked.",
+        ),
         &body,
         Some(&button),
     );
@@ -692,7 +692,7 @@ fn apply(s: &RSetup) {
         let _ = std::fs::remove_file(KEY);
         if let Err(e) = write_private(ANSWERS, &answers(&s)) {
             s.ctx.nav.pop();
-            ui::message(&s.ctx, &tr("The setup did not succeed"), &e.to_string());
+            ui::message(&s.ctx, &tr("Setup Failed"), &e.to_string());
             return;
         }
         let (ok, _, errors) = ui::run(&[
@@ -707,11 +707,7 @@ fn apply(s: &RSetup) {
         let _ = std::fs::remove_file(ANSWERS);
         if !ok {
             s.ctx.nav.pop();
-            ui::message(
-                &s.ctx,
-                &tr("The setup did not succeed"),
-                &ui::xctl_error(&errors),
-            );
+            ui::message(&s.ctx, &tr("Setup Failed"), &ui::xctl_error(&errors));
             return;
         }
         match std::fs::read_to_string(KEY) {
@@ -732,7 +728,7 @@ fn key_page(s: &RSetup, key: &str) -> adw::NavigationPage {
     saved.set_halign(gtk::Align::Center);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
     body.append(&label);
-    body.append(&ui::note(&tr("It is shown only now.")));
+    body.append(&ui::note(&tr("It will not be shown again.")));
     body.append(&saved);
     let button = ui::next_button(&tr("Next"));
     button.set_sensitive(false);
@@ -747,7 +743,7 @@ fn key_page(s: &RSetup, key: &str) -> adw::NavigationPage {
         None,
         &tr("Recovery Key"),
         &tr(
-            "If you forget the disk password, this key is the only way to read your data. Write it down or take a photo, and keep it somewhere safe.",
+            "If you forget the disk password, this key is the only way to access your data. Write it down or take a photo of it, and keep it in a safe place.",
         ),
         &body,
         Some(&button),
@@ -768,11 +764,11 @@ fn done_page(s: &RSetup) -> adw::NavigationPage {
     button.add_css_class("pill");
     let status = adw::StatusPage::builder()
         .icon_name("object-select-symbolic")
-        .title(tr("All Done"))
+        .title(tr("Setup Complete"))
         .description(if s.apps.get() {
-            tr("XeeonOS is set up. The default applications are downloaded in the background.")
+            tr("XeeonOS is ready to use. The default applications are being downloaded in the background.")
         } else {
-            tr("XeeonOS is set up.")
+            tr("XeeonOS is ready to use.")
         })
         .child(&button)
         .build();
@@ -782,7 +778,7 @@ fn done_page(s: &RSetup) -> adw::NavigationPage {
     let ctx = s.ctx.clone();
     button.connect_clicked(move |_| ctx.quit(ui::EXIT_DONE));
     adw::NavigationPage::builder()
-        .title(tr("All Done"))
+        .title(tr("Setup Complete"))
         .tag("done")
         .child(&view)
         .build()
