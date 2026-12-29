@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # From the stable version people have today to this build (pull requests to
 # stable, and the publishing of every stable version: docs/updates.md). One
+# (Also run by hand on the frozen testing build before a major stable.)
 # story on one disk, made from the files published as
 # ghcr.io/xeeonos/core:stable, as the installer writes them:
 #   1. the old version starts; some settings and data are written, and the
