@@ -61,11 +61,12 @@ the defaults are in `zz-xeeonos.gschema.override`.
   application loads through `GIO_EXTRA_MODULES`: `environment.d` for native
   ones, the global Flatpak override for Flatpak ones, from a copy in
   `/var/lib/xeeonos` made at every boot by `xeeonos-flatpak-glass.service`,
-  since Flatpak keeps `/usr` out). No style sheet is copied into the home:
-  a new XeeonOS brings its new colours by itself, and the user's own
-  choices always win. Homes from before 27 may still hold the old copies;
-  once, by hand: `rm ~/.config/gtk-4.0/xeeonos.css
-  ~/.config/gtk-4.0/gtk.css` (keep your own
+  since Flatpak keeps `/usr` out). No file is copied into the home: a
+  new XeeonOS brings its new look by itself, and the user's own choices
+  always win. Homes from before 27 may still hold the old copies; once, by
+  hand:
+  `rm ~/.config/gtk-4.0/xeeonos.css ~/.config/gtk-4.0/gtk.css
+  ~/.local/share/org.gnome.Ptyxis/palettes/xeeonos.palette` (keep your own
   lines of `gtk.css`, if you wrote any, and remove only its
   `@import url("xeeonos.css");`).
 - **Applications** (libadwaita, GTK 4.20 or newer): `xeeonos.css`,
@@ -87,8 +88,11 @@ the defaults are in `zz-xeeonos.gschema.override`.
   applications get it from the global override (a copy in
   `/var/lib/xeeonos/gtk3`, made by `xeeonos-flatpak-glass.service`). More in
   `desktop/gtk3/README.md`, with the credits.
-- **Terminal**: Ptyxis with the XeeonOS palette (`xeeonos.palette`, copied
-  to `~/.local/share/org.gnome.Ptyxis/palettes`, default of new profiles).
+- **Terminal**: Ptyxis with the XeeonOS palette (`xeeonos.palette`, default
+  of new profiles), which the module adds to Ptyxis's own palettes (a
+  resource under `/org/gnome/Ptyxis/palettes`,
+  `/usr/share/xeeonos/ptyxis/palettes.gresource`, built by
+  `desktop/build.sh`).
 - **Default terminal**: one choice for the whole desktop, in Settings >
   Apps > Default Apps > Terminal (`panels/xeeonos/xe-terminal.c`, patch
   `0013-default-terminal.patch`; the row lists the installed apps with

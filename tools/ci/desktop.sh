@@ -113,10 +113,12 @@ as_test gsettings get org.gnome.shell.extensions.xeeonos-dock show-trash | sed s
 as_test gsettings get org.gnome.shell.extensions.xeeonos-dock show-mounts | sed s,^,DOCK-drives-,
 as_test gsettings get org.gnome.shell.extensions.xeeonos-desktop-icons show-trash | sed s,^,ICONS-trash-,
 as_test gsettings get org.gnome.shell favorite-apps | sed s,^,FAVORITES-,
-# No style sheets of the look in the home (desktop/glass: from /usr).
+# Nothing of the look in the home (desktop/glass: from /usr): no copied
+# style sheets or palette.
 test -e /home/test/.config/gtk-4.0/xeeonos.css || test -e /home/test/.config/gtk-4.0/gtk.css ||
     echo HOME-CLEAN-gtk4
-test -s /home/test/.local/share/org.gnome.Ptyxis/palettes/xeeonos.palette && echo PALETTE-copied
+test -e /home/test/.local/share/org.gnome.Ptyxis/palettes/xeeonos.palette || echo HOME-CLEAN-palette
+test -s /usr/share/xeeonos/ptyxis/palettes.gresource && echo PALETTE-resource
 grep -Eq '^filesystems=(.*;)?xdg-config/gtk-4.0:ro;' /var/lib/flatpak/overrides/global && echo FLATPAK-override
 grep -aq xeeonos-login.png /usr/share/gnome-shell/gnome-shell-theme.gresource && echo GDM-THEME-xeeonos
 test -x /usr/bin/ptyxis && echo TERMINAL-ptyxis
@@ -1028,7 +1030,8 @@ TIMEOUT=3000 tools/boot-test.sh \
     --expect "ICONS-trash-false" \
     --expect "FAVORITES-\['org.gnome.Nautilus.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Ptyxis.desktop'" \
     --expect "HOME-CLEAN-gtk4" \
-    --expect "PALETTE-copied" \
+    --expect "HOME-CLEAN-palette" \
+    --expect "PALETTE-resource" \
     --expect "FLATPAK-override" \
     --expect "GDM-THEME-xeeonos" \
     --expect "FONT-'IBM Plex Sans 11'" \

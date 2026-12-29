@@ -22,6 +22,9 @@
  *   Shell (Wayland protocol ext-background-effect-v1, GNOME 51): GNOME
  *   blurs what is behind the sidebar. An older GTK cannot ask for it.
  *
+ * Ptyxis (the terminal) gets the XeeonOS palette among its own (a resource
+ * under /org/gnome/Ptyxis/palettes, from /usr/share/xeeonos/ptyxis).
+ *
  * It links only GLib: GTK and libadwaita, when the program has them, are
  * found by name (dlsym), so the module never loads them into a program
  * that has none (GNOME Shell itself, any GLib service), and the same file
@@ -442,6 +445,22 @@ start (gpointer data)
     return G_SOURCE_REMOVE;
 }
 
+/* Ptyxis: the XeeonOS palette, as one of its own (it lists the palettes
+ * under /org/gnome/Ptyxis/palettes in its resources). Before Ptyxis reads
+ * its settings: GIO loads this module first. */
+static void
+add_palette (void)
+{
+    g_autofree char *exe = g_file_read_link ("/proc/self/exe", NULL);
+    if (!exe || g_strcmp0 (strrchr (exe, '/'), "/ptyxis") != 0)
+        return;
+    GResource *resource = g_resource_load ("/usr/share/xeeonos/ptyxis/palettes.gresource", NULL);
+    if (resource) {
+        g_resources_register (resource);
+        note ("7", "XeeonOS glass: the XeeonOS palette for Ptyxis");
+    }
+}
+
 G_MODULE_EXPORT void
 g_io_module_load (GIOModule *module)
 {
@@ -451,6 +470,7 @@ g_io_module_load (GIOModule *module)
     loaded = TRUE;
     /* Never unloaded: our hooks stay in GTK. */
     g_type_module_use (G_TYPE_MODULE (module));
+    add_palette ();
     g_idle_add_full (G_PRIORITY_HIGH, start, NULL, NULL);
 }
 

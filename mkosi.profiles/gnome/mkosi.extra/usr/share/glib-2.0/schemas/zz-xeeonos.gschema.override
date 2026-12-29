@@ -55,8 +55,8 @@ show-temperature=true
 [org.gnome.desktop.sound]
 theme-name='duetto'
 
-# Ptyxis: the XeeonOS terminal colours (palette copied to every user by
-# the user unit xeeonos-desktop-files.service).
+# Ptyxis: the XeeonOS terminal colours (a palette that the glass module
+# gives Ptyxis, desktop/glass).
 [org.gnome.Ptyxis.Profile]
 palette='xeeonos'
 

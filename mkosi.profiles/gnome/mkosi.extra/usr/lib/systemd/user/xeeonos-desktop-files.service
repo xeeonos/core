@@ -1,16 +1,14 @@
-# At every login, before GNOME Shell starts (docs/desktop.md): the Ptyxis
-# palette is always replaced by the copy in /usr, so a new XeeonOS brings
-# it. Extensions that became XeeonOS defaults after the user made their own
-# list are turned on once (/usr/lib/xeeonos/default-extensions). The
-# colours of applications come from /usr and write nothing into the home
-# (desktop/glass).
+# At every login, before GNOME Shell starts: extensions that became XeeonOS
+# defaults after the user made their own list are turned on once
+# (/usr/lib/xeeonos/default-extensions, docs/desktop.md). The XeeonOS look
+# itself (colours, terminal palette) comes from /usr and
+# writes nothing into the home (desktop/glass).
 [Unit]
-Description=XeeonOS terminal palette, default extensions
+Description=XeeonOS default extensions
 Before=graphical-session-pre.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/install -D -m 0644 /usr/share/xeeonos/ptyxis/xeeonos.palette %h/.local/share/org.gnome.Ptyxis/palettes/xeeonos.palette
 ExecStart=/usr/lib/xeeonos/default-extensions
 
 [Install]
