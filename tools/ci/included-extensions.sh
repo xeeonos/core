@@ -14,11 +14,15 @@
 # backend (sane-airscan) on, ipp-usb ready for USB devices, Avahi running to
 # find network scanners, and Document Scanner. The VM has no scanner: the
 # test checks that everything is in place and that SANE starts and looks.
+#
+# Both open their ports in the firewall (local network only) while on.
 source "$(dirname "$0")/common.sh"
 fresh_disk
 printf '%s\n' language=en_US.UTF-8 hostname=xeeonos-ci user=test \
     "fullname=Test User" password=test-password admin=yes > out/setup.txt
 cat > out/included-test.sh <<'SCRIPT'
+# Who laid the extensions at this first boot (the initrd, or the system).
+journalctl -b --no-pager -o cat -u xeeonos-extensions-early.service -u xeeonos-extensions.service | sed s,^,EXT-,
 # --- flatpak
 flatpak --version | sed s,^,VERSION-,
 flatpak remotes --system --columns=name,url | sed s,^,SYSTEM-,
@@ -41,6 +45,10 @@ flatpak preinstall --help >/dev/null && echo PREINSTALL-supported
 test -e /var/lib/xeeonos/flatpak-preinstall-off && echo OFF-chosen
 /usr/lib/xeeonos/flatpak-preinstall && echo SCRIPT-quiet
 xctl status | grep '^Apps:' | sed s,^,STATUS-,
+# Browser connectors: permission for Firefox only and its setting (the
+# proxy itself needs a desktop session: tools/ci/desktop.sh).
+flatpak override --system --show org.mozilla.firefox | sed s,^,OVERRIDE-,
+cat /var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/defaults/pref/xeeonos-browser-connectors.js | sed s,^,FFPREF-,
 # --- printing
 # Started by the extension at boot (xctl extensions activate), and pulled in by
 # sockets.target through the link the extension carries in /usr.
@@ -70,6 +78,18 @@ test -e /usr/share/icons/hicolor/icon-theme.cache || echo NO-ICON-INDEX
 icon=$(sed -n 's/^Icon=//p' /usr/share/applications/org.gnome.SimpleScan.desktop | head -n1)
 find /usr/share/icons/hicolor -name "$icon.*" | head -n1 | sed s,^,ICON-simplescan-,
 xctl extensions list --offline | grep scanner | sed s,^,EXT-,
+# --- the ports printing and scanner open (docs/firewall.md): local network
+# only, and gone with the extension.
+nft list chain inet xeeonos input > /tmp/fw.txt
+grep -q 'ip saddr @local4 udp dport 5353 accept comment "printing"' /tmp/fw.txt && echo FW-printing
+grep -q 'ip6 saddr @local6 udp dport { 5353, 3702 } accept comment "scanner"' /tmp/fw.txt && echo FW-scanner
+grep -q 'ip saddr @local4 udp sport 3702 accept comment "scanner"' /tmp/fw.txt && echo FW-wsd
+grep -q 'dport 631' /tmp/fw.txt || echo FW-no-631
+xctl firewall | grep '^Extension' | sed s,^,FWSTATUS-,
+xctl extensions disable --yes scanner >/dev/null 2>&1
+nft list chain inet xeeonos input | grep -q '"scanner"' || echo FW-scanner-closed
+xctl extensions enable scanner >/dev/null 2>&1
+nft list chain inet xeeonos input | grep -q 'sport 3702' && echo FW-scanner-again
 xctl status --check
 SCRIPT
 tools/boot-test.sh \
@@ -90,6 +110,8 @@ tools/boot-test.sh \
     --expect "OFF-chosen" \
     --expect "SCRIPT-quiet" \
     --expect "STATUS-Apps: +not installed \(chosen at the first start\)" \
+    --expect "OVERRIDE-org.freedesktop.NativeMessagingProxy=talk" \
+    --expect "FFPREF-pref\(\"widget.use-xdg-desktop-portal.native-messaging-proxy\", 2\);" \
     --expect "SOCKET-active" \
     --expect "WANTS-link" \
     --expect "ETC-writable" \
@@ -106,5 +128,12 @@ tools/boot-test.sh \
     --expect "SIMPLESCAN-present" \
     --expect "ICON-simplescan-/usr/share/icons/hicolor/" \
     --expect "EXT-.*scanner +on .*included, special" \
+    --expect "FW-printing" \
+    --expect "FW-scanner" \
+    --expect "FW-wsd" \
+    --expect "FW-no-631" \
+    --expect "FWSTATUS-Extension scanner: 5353/udp 3702/udp from 3702/udp \(local network only\)" \
+    --expect "FW-scanner-closed" \
+    --expect "FW-scanner-again" \
     --expect "check: sealed system OK" \
     out/disk.raw out/serial-included-extensions.log

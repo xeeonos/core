@@ -52,7 +52,10 @@ reinstalling. `xctl recovery --info` tells it what to offer (JSON).
 
 - From the running system: `sudo xctl recovery` asks whether to restart into
   Recovery. Only the next boot starts Recovery; the one after is normal again.
-- From the Updates app: menu ☰ → **Restart into Recovery…**.
+- From the Updates app: menu ☰ → **Restart into Recovery…**; from
+  Settings: System → Startup & Recovery → **Restart into Recovery**. An
+  administrator at the computer needs no password there (Recovery asks for
+  it first anyway); anyone else gives an administrator's password.
 - From the boot menu: it is hidden; hold **Space** while the computer starts
   (or set a timeout with `sudo xctl boot-menu --set-timeout <seconds>`), then
   choose **Recovery** ([boot-menu.md](boot-menu.md)).
@@ -78,15 +81,21 @@ not safe. If no version starts at all, use the installation medium
   that asks for a factory reset at the next boot. `systemd-repart` then erases
   the partitions marked `FactoryReset=yes` in `/usr/lib/repart.d`: only the
   data partition.
-- At that boot the new data partition only gets opened once
+- At that boot the new data partition only appears once
   `systemd-factory-reset-complete` has asked udev to announce the disks again
-  (until then udev hides it on purpose). That announcement was lost twice in
-  CI, leaving the boot in emergency mode. So the initrd's
-  `xeeonos-factory-reset-watch.service` (this boot only) waits for the opened
-  partition and, after 10 seconds without it, prints the udev state and asks
-  udev again every 10 seconds. If the boot still fails, the emergency mode of
-  this boot prints the same state and restarts: the next boot is an ordinary
-  one, with the empty data partition already there.
+  (until then udev hides it on purpose), in the middle of the boot. The
+  initrd asks for `systemd-cryptsetup@root` from the start of every boot
+  (`dev-disk-by\x2ddesignator-root.device.d/10-xeeonos.conf`), so it opens
+  the partition as soon as it appears: left to systemd's generator alone,
+  that start sometimes never came (CI, Test recovery). After
+  `systemd-repart` (here, and on the first boot after an install)
+  `xeeonos-repart-announce.service` asks udev to look at the system disk and
+  its partitions again, so that the new partition gets its name
+  (`/dev/disk/by-designator/root-luks`) even when udev handled it before the
+  disk (CI, Test iso-install). If the boot still
+  fails, the emergency mode of this boot prints the state of the data
+  partition and restarts: the next boot is an ordinary one, with the empty
+  data partition already there.
 - Each action can also be run without the menu, in Recovery only:
   `xctl recovery <reinstall|rollback|network|encryption|shell|install|erase|reboot> [--yes]`.
 

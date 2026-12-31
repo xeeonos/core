@@ -10,7 +10,7 @@
 #                                         Arch snapshot entered testing at
 #                                         least MIN_DAYS (5) days ago, or
 #                                         is the one stable already has
-#                                         (the schedule, every 2 weeks)
+#                                         (the usual stable, every 2 weeks)
 #
 # Run in a full clone (fetch-depth: 0) with origin/testing and origin/stable
 # fetched; asks

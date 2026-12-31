@@ -11,6 +11,13 @@
  * <name> --yes`, as root; polkit asks for an administrator's password).
  * xctl writes what it is doing into /run/xeeonos-extension/status.
  *
+ * Several at once: a click while another extension is changing puts this
+ * one in a queue ("Queued", with a button to take it out). What it asks
+ * is asked at the click, against the state the queue will leave, so the
+ * queue then goes on by itself, one extension after another. One that
+ * fails says why on its own row and the others go on; a summary at the
+ * end says how many changed and which wait for a restart.
+ *
  * Titles and descriptions come from the extensions' manifests, in English;
  * they are translated with our own texts (po/).
  *
@@ -49,7 +56,13 @@ typedef struct {
     GPtrArray *installed; /* Ext */
     GPtrArray *available;
     char *note;
+    /* What the queue changes (name -> ON or OFF; not owned): the state
+     * the questions are asked against. */
+    GHashTable *pending;
 } Listing;
+
+#define ON  GINT_TO_POINTER (1)
+#define OFF GINT_TO_POINTER (2)
 
 static void
 listing_free (Listing *l)
@@ -68,8 +81,24 @@ typedef struct {
     GtkWidget *toggle;
     GtkWidget *spinner;
     GtkWidget *progress;
+    GtkWidget *cancel;
+    GtkWidget *error;
     Ext *ext;           /* owned by the listing */
 } Row;
+
+/* An extension waiting in the queue. */
+typedef struct {
+    char *name, *title;
+    gboolean on;
+} Queued;
+
+static void
+queued_free (Queued *q)
+{
+    g_free (q->name);
+    g_free (q->title);
+    g_free (q);
+}
 
 typedef struct {
     AdwNavigationPage *page;
@@ -82,11 +111,17 @@ typedef struct {
     guint generation;
     GPtrArray *rows;    /* Row */
     Listing *listing;
-    gboolean busy;
-    /* apply */
+    /* apply: the extension changing now (NULL: none) */
     char *unit;
-    Ext *applying;
+    char *applying, *applying_title;
+    char *progress;
     gboolean applying_on;
+    GQueue *queue;          /* Queued */
+    GHashTable *pending;    /* name -> ON | OFF: applying and queued */
+    GHashTable *failures;   /* name -> why it did not work */
+    /* how the queue went, for the summary at its end */
+    guint done_on, done_off, done_failed;
+    GPtrArray *restart;     /* titles */
     gint64 started;
     gboolean seen;
     char *invocation;
@@ -140,7 +175,10 @@ exts_of (JsonObject *root, const char *member, gboolean installed)
         e = g_new0 (Ext, 1);
         e->name = g_strdup (name);
         e->title = g_strdup (title && *title ? tr_manifest (title) : name);
-        e->icon = g_strdup (icon && *icon ? icon : "application-x-addon-symbolic");
+        /* An icon the theme does not have would leave the row without one,
+         * out of line with the others (ROCm's "amd-symbolic"). */
+        e->icon = g_strdup (icon && *icon && gtk_icon_theme_has_icon (gtk_icon_theme_get_for_display (gdk_display_get_default ()), icon)
+                                ? icon : "application-x-addon-symbolic");
         e->description = g_strdup (tr_manifest (xe_str (o, "description")));
         e->special = xe_bool (o, "special", FALSE);
         e->on = xe_bool (o, "on", FALSE);
@@ -201,15 +239,23 @@ title_of (Listing *l, const char *name)
     return e ? e->title : name;
 }
 
+/* On, or turned on by the queue (and not turned off by it). */
+static gboolean
+will_be_on (Listing *l, Ext *e)
+{
+    gpointer change = l->pending ? g_hash_table_lookup (l->pending, e->name) : NULL;
+
+    if (change != NULL)
+        return change == ON;
+    return e->installed && e->on;
+}
+
 static gboolean
 is_on (Listing *l, const char *name)
 {
-    for (guint i = 0; i < l->installed->len; i++) {
-        Ext *e = g_ptr_array_index (l->installed, i);
-        if (e->on && g_str_equal (e->name, name))
-            return TRUE;
-    }
-    return FALSE;
+    Ext *e = find (l, name);
+
+    return e != NULL && will_be_on (l, e);
 }
 
 /* The extensions `ext` needs that are off (each once, with theirs). */
@@ -243,15 +289,18 @@ needed_off (Listing *l, Ext *ext)
 static void
 in_conflict (Listing *l, Ext *ext, GPtrArray *out)
 {
-    for (guint i = 0; i < l->installed->len; i++) {
-        Ext *o = g_ptr_array_index (l->installed, i);
-        if (!o->on || g_str_equal (o->name, ext->name))
-            continue;
-        if ((g_strv_contains ((const char *const *) ext->conflicts, o->name) ||
-             g_strv_contains ((const char *const *) o->conflicts, ext->name)) &&
-            !g_ptr_array_find_with_equal_func (out, o->name, g_str_equal, NULL))
-            g_ptr_array_add (out, g_strdup (o->name));
-    }
+    GPtrArray *lists[] = { l->installed, l->available };
+
+    for (guint k = 0; k < 2; k++)
+        for (guint i = 0; i < lists[k]->len; i++) {
+            Ext *o = g_ptr_array_index (lists[k], i);
+            if (!will_be_on (l, o) || g_str_equal (o->name, ext->name))
+                continue;
+            if ((g_strv_contains ((const char *const *) ext->conflicts, o->name) ||
+                 g_strv_contains ((const char *const *) o->conflicts, ext->name)) &&
+                !g_ptr_array_find_with_equal_func (out, o->name, g_str_equal, NULL))
+                g_ptr_array_add (out, g_strdup (o->name));
+        }
 }
 
 /* Turned on, and need `name`. */
@@ -259,12 +308,14 @@ static GPtrArray *
 needing (Listing *l, const char *name)
 {
     GPtrArray *out = g_ptr_array_new_with_free_func (g_free);
+    GPtrArray *lists[] = { l->installed, l->available };
 
-    for (guint i = 0; i < l->installed->len; i++) {
-        Ext *o = g_ptr_array_index (l->installed, i);
-        if (o->on && g_strv_contains ((const char *const *) o->requires, name))
-            g_ptr_array_add (out, g_strdup (o->name));
-    }
+    for (guint k = 0; k < 2; k++)
+        for (guint i = 0; i < lists[k]->len; i++) {
+            Ext *o = g_ptr_array_index (lists[k], i);
+            if (will_be_on (l, o) && g_strv_contains ((const char *const *) o->requires, name))
+                g_ptr_array_add (out, g_strdup (o->name));
+        }
     return out;
 }
 
@@ -316,7 +367,72 @@ row_activated (GtkWidget *row, Extensions *x)
     Row *r = g_object_get_data (G_OBJECT (row), "xe-row");
 
     if (r != NULL)
-        switched (x, r->ext, !r->ext->on);
+        switched (x, r->ext, !will_be_on (x->listing, r->ext));
+}
+
+static Queued *
+queued_of (Extensions *x, const char *name)
+{
+    for (GList *l = x->queue->head; l != NULL; l = l->next) {
+        Queued *q = l->data;
+        if (g_str_equal (q->name, name))
+            return q;
+    }
+    return NULL;
+}
+
+/* What a row shows besides the extension: changing now (spinner and
+ * progress), queued (with the button to take it out), or what went
+ * wrong the last time. */
+static void
+row_state (Extensions *x, Row *r)
+{
+    const char *name = r->ext->name;
+    gboolean applying = g_strcmp0 (x->applying, name) == 0;
+    Queued *q = queued_of (x, name);
+    const char *failure = g_hash_table_lookup (x->failures, name);
+
+    gtk_widget_set_visible (r->spinner, applying);
+    gtk_widget_set_visible (r->progress, applying || q != NULL);
+    gtk_label_set_label (GTK_LABEL (r->progress),
+                         applying ? (x->progress ? x->progress : "") : XE_("Queued"));
+    gtk_widget_set_visible (r->cancel, q != NULL);
+    if (GTK_IS_SWITCH (r->toggle)) {
+        gtk_switch_set_active (GTK_SWITCH (r->toggle),
+                               applying ? x->applying_on : q != NULL ? q->on : r->ext->on);
+    } else {
+        gtk_widget_set_visible (r->toggle, !applying && q == NULL);
+        gtk_button_set_label (GTK_BUTTON (r->toggle), failure ? XE_("_Retry") : XE_("_Install"));
+    }
+    if (failure != NULL && !applying && q == NULL) {
+        g_autofree char *text = g_strdup_printf (XE_("Failed: %s"), failure);
+        gtk_label_set_label (GTK_LABEL (r->error), text);
+        gtk_widget_set_visible (r->error, TRUE);
+    } else {
+        gtk_widget_set_visible (r->error, FALSE);
+    }
+}
+
+static void
+rows_state (Extensions *x)
+{
+    for (guint i = 0; x->rows != NULL && i < x->rows->len; i++)
+        row_state (x, g_ptr_array_index (x->rows, i));
+}
+
+/* The button of a queued row: take it out of the queue. */
+static void
+cancel_clicked (GtkButton *button, Extensions *x)
+{
+    Row *r = g_object_get_data (G_OBJECT (button), "xe-row");
+    Queued *q = r ? queued_of (x, r->ext->name) : NULL;
+
+    if (q == NULL)
+        return;
+    g_queue_remove (x->queue, q);
+    g_hash_table_remove (x->pending, q->name);
+    queued_free (q);
+    row_state (x, r);
 }
 
 static GtkWidget *
@@ -370,6 +486,13 @@ row_for (Extensions *x, Ext *ext)
         gtk_widget_add_css_class (desc, "dimmed");
         gtk_box_append (GTK_BOX (text), desc);
     }
+    r->error = gtk_label_new (NULL);
+    gtk_label_set_xalign (GTK_LABEL (r->error), 0);
+    gtk_label_set_wrap (GTK_LABEL (r->error), TRUE);
+    gtk_widget_add_css_class (r->error, "error");
+    gtk_widget_add_css_class (r->error, "caption");
+    gtk_widget_set_visible (r->error, FALSE);
+    gtk_box_append (GTK_BOX (text), r->error);
     prefix = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 12);
     gtk_widget_set_hexpand (prefix, TRUE);
     gtk_box_append (GTK_BOX (prefix), icon);
@@ -396,12 +519,24 @@ row_for (Extensions *x, Ext *ext)
         gtk_widget_set_can_target (r->toggle, FALSE);
         gtk_widget_set_can_focus (r->toggle, FALSE);
     }
+    r->cancel = gtk_button_new_from_icon_name ("window-close-symbolic");
+    gtk_widget_set_valign (r->cancel, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class (r->cancel, "circular");
+    gtk_widget_add_css_class (r->cancel, "flat");
+    gtk_widget_set_tooltip_text (r->cancel, XE_("Remove from the queue"));
+    gtk_accessible_update_property (GTK_ACCESSIBLE (r->cancel), GTK_ACCESSIBLE_PROPERTY_LABEL,
+                                    XE_("Remove from the queue"), -1);
+    gtk_widget_set_visible (r->cancel, FALSE);
+    g_object_set_data (G_OBJECT (r->cancel), "xe-row", r);
+    g_signal_connect (r->cancel, "clicked", G_CALLBACK (cancel_clicked), x);
     adw_action_row_add_suffix (ADW_ACTION_ROW (row), r->spinner);
     adw_action_row_add_suffix (ADW_ACTION_ROW (row), r->progress);
+    adw_action_row_add_suffix (ADW_ACTION_ROW (row), r->cancel);
     adw_action_row_add_suffix (ADW_ACTION_ROW (row), r->toggle);
     gtk_list_box_row_set_activatable (GTK_LIST_BOX_ROW (row), TRUE);
     g_object_set_data (G_OBJECT (row), "xe-row", r);
     g_signal_connect (row, "activated", G_CALLBACK (row_activated), x);
+    row_state (x, r);
     return r;
 }
 
@@ -409,6 +544,7 @@ static void
 fill (Extensions *x, Listing *listing, gboolean looking)
 {
     g_autofree char *title = NULL;
+    g_autofree char *readable = NULL;
     const char *desc;
 
     xe_clear_group (x->installed);
@@ -416,21 +552,24 @@ fill (Extensions *x, Listing *listing, gboolean looking)
     g_clear_pointer (&x->rows, g_ptr_array_unref);
     listing_free (x->listing);
     x->listing = listing;
+    listing->pending = x->pending;
     x->rows = g_ptr_array_new_with_free_func (g_free);
 
-    title = g_strdup_printf (XE_("Available for XeeonOS %s"), listing->version ? listing->version : "");
+    /* The name people read (27 (testing build)), not the technical one. */
+    readable = xe_version_display (listing->version);
+    title = g_strdup_printf (XE_("Available for XeeonOS %s"), readable);
     adw_preferences_group_set_title (x->available, title);
     gtk_widget_set_visible (x->looking, looking);
     if (looking)
         desc = XE_("Looking for more extensions…");
     else if (listing->note != NULL && strstr (listing->note, "no network") != NULL)
-        desc = XE_("Connect to the internet to see them.");
+        desc = XE_("Connect to the Internet to see them.");
     else if (listing->note != NULL)
-        desc = XE_("They could not be checked now.");
+        desc = XE_("The list of extensions could not be loaded. Try again later.");
     else if (listing->available->len == 0)
         desc = XE_("None for now.");
     else
-        desc = XE_("Downloaded when you install them.");
+        desc = XE_("They are downloaded when you install them.");
     adw_preferences_group_set_description (x->available, desc);
     for (guint i = 0; i < listing->installed->len; i++) {
         Row *r = row_for (x, g_ptr_array_index (listing->installed, i));
@@ -459,13 +598,13 @@ loaded_all (gboolean ok, const char *out, const char *err, gpointer data)
     Extensions *x = ld->x;
     Listing *l;
 
-    if (ld->generation == x->generation && !x->busy) {
+    if (ld->generation == x->generation) {
         l = ok ? parse_listing (out) : NULL;
         if (l != NULL) {
             fill (x, l, FALSE);
         } else {
             gtk_widget_set_visible (x->looking, FALSE);
-            adw_preferences_group_set_description (x->available, XE_("They could not be checked now."));
+            adw_preferences_group_set_description (x->available, XE_("The list of extensions could not be loaded. Try again later."));
         }
     }
     g_object_unref (x->page);
@@ -516,9 +655,6 @@ load (Extensions *x)
     const char *argv[] = { XE_XCTL, "extensions", "list", "--json", "--offline", NULL };
     Load *ld;
 
-    /* A switch is changing: the list is loaded again once it is done. */
-    if (x->busy)
-        return;
     x->generation++;
     gtk_stack_set_visible_child_name (x->stack, "list");
     ld = g_new0 (Load, 1);
@@ -590,6 +726,39 @@ progress_text (gboolean on, GHashTable *s)
     return g_strdup (on ? XE_("Turning on…") : XE_("Turning off…"));
 }
 
+static void start_next (Extensions *x);
+
+/* The toast at the end of a queue of several: how many changed, how many
+ * did not, which wait for a restart. */
+static void
+summary (Extensions *x)
+{
+    g_autoptr(GPtrArray) parts = g_ptr_array_new_with_free_func (g_free);
+    g_autofree char *text = NULL;
+
+    if (x->done_on > 0)
+        g_ptr_array_add (parts, g_strdup_printf (g_dngettext (XE_DOMAIN, "%u turned on", "%u turned on", x->done_on), x->done_on));
+    if (x->done_off > 0)
+        g_ptr_array_add (parts, g_strdup_printf (g_dngettext (XE_DOMAIN, "%u turned off", "%u turned off", x->done_off), x->done_off));
+    if (x->done_failed > 0)
+        g_ptr_array_add (parts, g_strdup_printf (g_dngettext (XE_DOMAIN, "%u did not work", "%u did not work", x->done_failed), x->done_failed));
+    g_ptr_array_add (parts, NULL);
+    text = g_strjoinv (", ", (char **) parts->pdata);
+    if (x->restart->len > 0) {
+        g_autofree char *names = NULL;
+        char *with;
+
+        g_ptr_array_add (x->restart, NULL);
+        names = g_strjoinv (", ", (char **) x->restart->pdata);
+        with = g_strdup_printf (XE_("%s · %s after the next restart"), text, names);
+        g_free (text);
+        text = with;
+    }
+    xe_toast (GTK_WIDGET (x->installed), text);
+}
+
+/* The extension changing now has finished (`error`: it could not even
+ * start). */
 static void
 apply_done (Extensions *x, const char *error)
 {
@@ -597,25 +766,64 @@ apply_done (Extensions *x, const char *error)
     g_autofree char *message = NULL;
     const char *phase = s ? g_hash_table_lookup (s, "phase") : NULL;
     const char *detail = s ? g_hash_table_lookup (s, "detail") : NULL;
+    gboolean failed = TRUE, restart = FALSE;
+    guint count;
 
     if (error != NULL)
         message = g_strdup (error);
     else if (g_strcmp0 (phase, "failed") == 0)
-        message = g_strdup (detail ? detail : XE_("It did not work."));
+        message = g_strdup (detail ? detail : XE_("The operation failed."));
     else if (xe_unit_failed (x->unit))
-        message = g_strdup_printf (XE_("It did not work (see journalctl -u %s)."), x->unit);
-    else if (g_strcmp0 (phase, "done") == 0 && detail != NULL && *detail != '\0')
-        message = g_strdup_printf (XE_("Restart the computer to finish turning %s on or off."), x->applying->title);
-    else if (x->applying_on)
-        message = g_strdup_printf (XE_("%s is on"), x->applying->title);
+        message = g_strdup_printf (XE_("The operation failed. For details, run: journalctl -u %s"), x->unit);
     else
-        message = g_strdup_printf (XE_("%s is off"), x->applying->title);
-    xe_toast (GTK_WIDGET (x->installed), message);
-    x->busy = FALSE;
-    x->applying = NULL;
+        failed = FALSE;
+    if (!failed && g_strcmp0 (phase, "done") == 0 && detail != NULL) {
+        g_auto(GStrv) later = g_strsplit (detail, " ", -1);
+        restart = g_strv_contains ((const char *const *) later, x->applying);
+    }
+    if (failed) {
+        g_hash_table_insert (x->failures, g_strdup (x->applying), g_strdup (message));
+        x->done_failed++;
+    } else if (x->applying_on) {
+        x->done_on++;
+    } else {
+        x->done_off++;
+    }
+    if (restart)
+        g_ptr_array_add (x->restart, g_strdup (x->applying_title));
+    if (!failed && restart)
+        message = g_strdup_printf (XE_("Restart the computer to finish turning %s on or off."), x->applying_title);
+    else if (!failed && x->applying_on)
+        message = g_strdup_printf (XE_("%s is on"), x->applying_title);
+    else if (!failed)
+        message = g_strdup_printf (XE_("%s is off"), x->applying_title);
+
+    g_hash_table_remove (x->pending, x->applying);
+    g_clear_pointer (&x->applying, g_free);
+    g_clear_pointer (&x->applying_title, g_free);
+    g_clear_pointer (&x->progress, g_free);
     g_clear_pointer (&x->unit, g_free);
     g_clear_pointer (&x->invocation, g_free);
+    /* Could not even start (the password was not given): the others
+     * would ask again, one after another; the queue stops. */
+    if (error != NULL)
+        while (!g_queue_is_empty (x->queue)) {
+            Queued *q = g_queue_pop_head (x->queue);
+            g_hash_table_remove (x->pending, q->name);
+            queued_free (q);
+        }
+    count = x->done_on + x->done_off + x->done_failed;
+    if (g_queue_is_empty (x->queue)) {
+        if (count == 1)
+            xe_toast (GTK_WIDGET (x->installed), message);
+        else
+            summary (x);
+        x->done_on = x->done_off = x->done_failed = 0;
+        g_ptr_array_set_size (x->restart, 0);
+    }
+    rows_state (x);
     load (x);
+    start_next (x);
 }
 
 /* Twice a second until this run of the unit has ended: right after
@@ -627,13 +835,13 @@ apply_tick (gpointer data)
 {
     Extensions *x = data;
     g_autoptr(GHashTable) s = ext_status (x->started);
-    Row *r = row_of (x, x->applying->name);
+    Row *r = row_of (x, x->applying);
     gboolean ended = FALSE;
 
-    if (r != NULL) {
-        g_autofree char *text = progress_text (x->applying_on, s);
-        gtk_label_set_label (GTK_LABEL (r->progress), text);
-    }
+    g_free (x->progress);
+    x->progress = progress_text (x->applying_on, s);
+    if (r != NULL)
+        gtk_label_set_label (GTK_LABEL (r->progress), x->progress);
     x->waited++;
     if (xe_unit_running (x->unit)) {
         x->seen = TRUE;
@@ -653,7 +861,7 @@ apply_started (gboolean ok, const char *error, gpointer data)
 {
     Extensions *x = g_object_get_data (G_OBJECT (data), "xe-extensions");
 
-    if (!ok) {
+    if (!ok && x->applying != NULL) {
         if (x->tick_id != 0)
             g_source_remove (x->tick_id);
         x->tick_id = 0;
@@ -662,50 +870,75 @@ apply_started (gboolean ok, const char *error, gpointer data)
     g_object_unref (x->page);
 }
 
+/* Start the first extension of the queue, if none is changing. */
 static void
-apply (Extensions *x, Ext *ext, gboolean on)
+start_next (Extensions *x)
 {
-    Row *r = row_of (x, ext->name);
+    Queued *q;
 
-    x->busy = TRUE;
-    /* An answer still on its way would draw the list as it was. */
-    x->generation++;
-    gtk_widget_set_visible (x->looking, FALSE);
-    x->applying = ext;
-    x->applying_on = on;
-    x->unit = g_strdup_printf ("xeeonos-extension-%s@%s.service", on ? "enable" : "disable", ext->name);
+    if (x->applying != NULL || g_queue_is_empty (x->queue))
+        return;
+    q = g_queue_pop_head (x->queue);
+    x->applying = g_steal_pointer (&q->name);
+    x->applying_title = g_steal_pointer (&q->title);
+    x->applying_on = q->on;
+    queued_free (q);
+    x->unit = g_strdup_printf ("xeeonos-extension-%s@%s.service", x->applying_on ? "enable" : "disable", x->applying);
     x->invocation = invocation_id (x->unit);
     x->started = g_get_real_time () / G_USEC_PER_SEC;
     x->seen = FALSE;
     x->waited = 0;
     /* The switch moves at once; the words say it is not done yet. */
-    if (r != NULL) {
-        g_autofree char *text = progress_text (on, NULL);
-        if (GTK_IS_SWITCH (r->toggle))
-            gtk_switch_set_active (GTK_SWITCH (r->toggle), on);
-        else
-            gtk_widget_set_visible (r->toggle, FALSE);
-        gtk_widget_set_visible (r->spinner, TRUE);
-        gtk_label_set_label (GTK_LABEL (r->progress), text);
-        gtk_widget_set_visible (r->progress, TRUE);
-    }
+    x->progress = progress_text (x->applying_on, NULL);
+    rows_state (x);
     x->tick_id = g_timeout_add (500, apply_tick, x);
     xe_unit_start (x->unit, apply_started, g_object_ref (x->page));
 }
 
+/* Into the queue; it starts at once if nothing else is changing. */
+static void
+apply (Extensions *x, Ext *ext, gboolean on)
+{
+    Queued *q = g_new0 (Queued, 1);
+
+    q->name = g_strdup (ext->name);
+    q->title = g_strdup (ext->title);
+    q->on = on;
+    g_hash_table_remove (x->failures, ext->name);
+    g_hash_table_insert (x->pending, g_strdup (ext->name), on ? ON : OFF);
+    g_queue_push_tail (x->queue, q);
+    gtk_widget_set_visible (x->looking, FALSE);
+    if (x->applying != NULL)
+        rows_state (x);
+    else
+        start_next (x);
+}
+
 typedef struct {
     Extensions *x;
-    Ext *ext;
+    char *name;
     gboolean on;
 } Pending;
 
 static void
-confirmed (Pending *p)
+pending_free (Pending *p)
 {
-    apply (p->x, p->ext, p->on);
+    g_free (p->name);
+    g_free (p);
 }
 
-/* A switch was flipped: say first what else changes, then do it. */
+static void
+confirmed (Pending *p)
+{
+    Ext *ext = p->x->listing ? find (p->x->listing, p->name) : NULL;
+
+    /* (The list may have been drawn again while the dialog was open.) */
+    if (ext != NULL && g_strcmp0 (p->x->applying, p->name) != 0 && queued_of (p->x, p->name) == NULL)
+        apply (p->x, ext, p->on);
+}
+
+/* A switch was flipped: say first what else changes, then do it. The
+ * state it is compared with is the one the queue will leave. */
 static void
 switched (Extensions *x, Ext *ext, gboolean on)
 {
@@ -715,7 +948,7 @@ switched (Extensions *x, Ext *ext, gboolean on)
     g_autofree char *text = NULL;
     Pending *p;
 
-    if (x->busy || x->listing == NULL)
+    if (x->listing == NULL || g_strcmp0 (x->applying, ext->name) == 0 || queued_of (x, ext->name) != NULL)
         return;
     if (on) {
         g_autoptr(GPtrArray) needed = needed_off (x->listing, ext);
@@ -723,7 +956,7 @@ switched (Extensions *x, Ext *ext, gboolean on)
 
         if (needed->len > 0) {
             GString *s = g_string_new (NULL);
-            g_string_printf (s, XE_("%s needs other extensions, which will be turned on too:"), ext->title);
+            g_string_printf (s, XE_("%s requires other extensions, which will also be turned on:"), ext->title);
             for (guint i = 0; i < needed->len; i++) {
                 Ext *e = find (x->listing, g_ptr_array_index (needed, i));
                 g_string_append_printf (s, "\n• %s — %s", title_of (x->listing, g_ptr_array_index (needed, i)),
@@ -739,19 +972,19 @@ switched (Extensions *x, Ext *ext, gboolean on)
         }
         if (conflicting->len > 0) {
             g_autofree char *names = titles (x->listing, conflicting);
-            g_ptr_array_add (body, g_strdup_printf (XE_("It cannot be on together with: %s. They will be turned off."), names));
+            g_ptr_array_add (body, g_strdup_printf (XE_("It cannot be used together with %s, which will be turned off."), names));
             destructive = TRUE;
         }
     } else {
         g_autoptr(GPtrArray) need = needing (x->listing, ext->name);
 
         if (ext->special) {
-            g_ptr_array_add (body, g_strdup_printf (XE_("%s is a special extension: %s. Without it, what depends on it stops working for everyone on this computer. Nothing is deleted: turning it on again brings everything back."), ext->title, ext->description));
+            g_ptr_array_add (body, g_strdup_printf (XE_("%s is a special extension (%s). If you turn it off, the features that depend on it will stop working for all users on this computer. No data is deleted: turning it back on restores everything."), ext->title, ext->description));
             destructive = TRUE;
         }
         if (need->len > 0) {
             g_autofree char *names = titles (x->listing, need);
-            g_ptr_array_add (body, g_strdup_printf (XE_("These extensions need it and will be turned off too: %s."), names));
+            g_ptr_array_add (body, g_strdup_printf (XE_("These extensions depend on it and will also be turned off: %s."), names));
             destructive = TRUE;
         }
     }
@@ -764,10 +997,10 @@ switched (Extensions *x, Ext *ext, gboolean on)
     heading = g_strdup_printf (on ? XE_("Turn On %s?") : XE_("Turn Off %s?"), ext->title);
     p = g_new0 (Pending, 1);
     p->x = x;
-    p->ext = ext;
+    p->name = g_strdup (ext->name);
     p->on = on;
-    /* (Freed with the page: small, and at most one per click.) */
-    g_object_set_data_full (G_OBJECT (x->page), "xe-pending", p, g_free);
+    /* (Freed with the page or the next question: small, one per click.) */
+    g_object_set_data_full (G_OBJECT (x->page), "xe-pending", p, (GDestroyNotify) pending_free);
     xe_confirm (GTK_WIDGET (x->page), heading, text, on ? XE_("_Turn On") : XE_("_Turn Off"), destructive,
                 G_CALLBACK (confirmed), p);
 }
@@ -783,6 +1016,13 @@ extensions_free (Extensions *x)
     listing_free (x->listing);
     g_free (x->unit);
     g_free (x->invocation);
+    g_free (x->applying);
+    g_free (x->applying_title);
+    g_free (x->progress);
+    g_queue_free_full (x->queue, (GDestroyNotify) queued_free);
+    g_hash_table_unref (x->pending);
+    g_hash_table_unref (x->failures);
+    g_ptr_array_unref (x->restart);
     g_free (x);
 }
 
@@ -796,6 +1036,10 @@ xe_extensions_page_new (void)
 
     page = xe_page_new (XE_("Extensions"), "xeeonos-extensions", &prefs);
     x->page = page;
+    x->queue = g_queue_new ();
+    x->pending = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+    x->failures = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+    x->restart = g_ptr_array_new_with_free_func (g_free);
     g_object_set_data_full (G_OBJECT (page), "xe-extensions", x, (GDestroyNotify) extensions_free);
 
     x->search = GTK_SEARCH_ENTRY (gtk_search_entry_new ());
@@ -807,7 +1051,7 @@ xe_extensions_page_new (void)
 
     x->installed = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
     adw_preferences_group_set_title (x->installed, XE_("Installed"));
-    adw_preferences_group_set_description (x->installed, XE_("Turned on for everyone on this computer. Changing them asks for the password of an administrator."));
+    adw_preferences_group_set_description (x->installed, XE_("Extensions apply to all users on this computer. Changing them requires an administrator password."));
     adw_preferences_page_add (prefs, x->installed);
 
     x->available = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());

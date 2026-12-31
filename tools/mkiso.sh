@@ -11,6 +11,11 @@
 # system (full ISO, installs offline). Without it, it is a network ISO:
 # `xctl install-system` downloads the system from the channel.
 #
+# Both ISOs carry the live system's /usr (live/usr.erofs, with its dm-verity
+# hash tree): the file xeeonos_<version>.usr.erofs next to the UKI, which the
+# live build writes (mkosi.conf.d/live/mkosi.finalize). The UKI holds its
+# root hash and finds the ISO at start (mkosi.profiles/live/init/).
+#
 # Usage: tools/mkiso.sh <uki.efi> <output.iso> [system dir]
 # Needs: mkfs.fat (dosfstools), mmd/mcopy (mtools), xorriso.
 set -euo pipefail
@@ -39,7 +44,9 @@ if [[ -n $system ]]; then
 else
     printf 'XeeonOS network ISO. Boot it in UEFI mode; installing downloads XeeonOS (needs the Internet).\n' > "$work/root/README.txt"
 fi
-contents=("/=$work/root")
+usr=${uki%.efi}.usr.erofs
+[[ -f $usr ]] || { echo "mkiso.sh: $usr is missing (the live system's /usr)" >&2; exit 1; }
+contents=("/=$work/root" "/live/usr.erofs=$usr" "/live/usr.verity=${usr%.erofs}.verity")
 # The system's files, without the optional extensions (.xext): those are
 # downloaded where they are turned on (xctl extensions), not installed; and
 # without the chunks for delta updates (an installation copies the whole

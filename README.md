@@ -13,14 +13,15 @@ The channel is the branch name (see [docs/updates.md](docs/updates.md)):
 
 | Branch | Channel | Version example |
 | --- | --- | --- |
-| `testing` (default branch) | What comes next: new features, new Arch snapshots; every merge published | `26.12-testing.7` |
-| `stable` | Fixed versions: a pull request ("Create new stable", or a backport); every merge is published | `26.12.1`, `26.12.2` |
+| `testing` (default branch) | What comes next: new features, new Arch snapshots; every merge published | `27.1-2T7` |
+| `stable` | Fixed versions: a pull request ("Create new stable", or a backport); every merge is published | `27`, `27.0.1`, `27.1` |
 
 Changes enter a branch only through a pull request with green CI; work branches
 are deleted after merge. CI builds everything once, then runs one test job per
 feature in parallel ([tools/ci/](tools/ci/README.md)). `tools/version.sh`
-makes the version: the month (YY.MM), the channel and the CI run number, or
-the stable number YY.MM.S.
+makes the version: the stable number (major 27, minor 27.1, patch 27.0.1:
+`tools/next-stable.sh`, [docs/updates.md](docs/updates.md)) and the build
+code (`2T7`).
 
 ## Modules
 
@@ -39,14 +40,14 @@ tree, so you can build from any Linux distribution.
 mkosi --force --profile=gnome,audio build    # sealed disk image with the GNOME desktop:
                                              # mkosi.output/xeeonos_<version>.raw
                                              # (without --profile: no desktop, text console only)
-tools/boot-test.sh mkosi.output/xeeonos_26.11-dev.0.raw   # first boot in QEMU + `xctl status --check`
+tools/boot-test.sh mkosi.output/xeeonos_26.11-0D0.raw   # first boot in QEMU + `xctl status --check`
 ```
 
 To produce the live ISO (needs `dosfstools`, `mtools`, `xorriso`):
 
 ```sh
 mkosi --force --profile=live build   # mkosi.output/xeeonos_<version>.efi
-tools/mkiso.sh mkosi.output/xeeonos_26.11-dev.0.efi xeeonos.iso
+tools/mkiso.sh mkosi.output/xeeonos_26.11-0D0.efi xeeonos.iso
 tools/boot-test.sh xeeonos.iso       # optional: boot it in QEMU
 ```
 
@@ -96,7 +97,8 @@ workflow run as the `xeeonos-iso` artifact.
   Secure Boot off to try it, or enroll the XeeonOS keys
   ([docs/secure-boot.md](docs/secure-boot.md)).
 
-The live system runs entirely from RAM (allow at least 4 GB) and opens the
+The live system reads its programs from the USB stick or DVD (keep it in
+while it runs; 2 GB of RAM are enough, 3 GB for the network ISO) and opens the
 graphical installer by itself (XeeonOS Assistant, `apps/assistant`,
 [docs/assistant.md](docs/assistant.md)); without graphics, the text
 installer `xctl install-system`. It does not touch your disks unless you

@@ -1,0 +1,51 @@
+/* The glass of window sidebars (docs/desktop.md, "Glass"), loaded by the
+ * glass module (desktop/glass) with GTK 4.24 or newer, above the
+ * application's own style (the user's gtk.css still wins). The colours are
+ * xeeonos.css's.
+ *
+ * A window with a sidebar next to its content, marked `xeeonos-glass` by
+ * the module when Settings > Appearance > Glass allows it, has a clear
+ * background.
+ * The content stays opaque and the sidebar is its own colour at 85% with a
+ * backdrop blur: GTK hands a blur of 10px or more to GNOME Shell (Wayland
+ * protocol ext-background-effect-v1), which blurs, live, what is behind
+ * the sidebar alone, with the strength XeeonOS Shell sets (one for every
+ * window, not this number). A sidebar inside a sidebar, and the middle pane
+ * of three, keep libadwaita's own rules (more specific than these). */
+window.xeeonos-glass.background {
+  background-color: transparent;
+}
+
+/* The content: opaque to the eye, not to GTK. An area that GTK knows to be
+ * opaque GNOME draws without blending, rounded out to whole pixels: at
+ * 125% and 150% the content's edges came out one pixel longer than the
+ * sidebar's. Two layers at 99.6%, each not quite opaque, let through
+ * 0.002% of what is behind: nothing (one alone let through a trace of the
+ * desktop, 27.0-1T41). Lists, views and title bars in the content, which
+ * reach its edges too (Files' Trash at 125%), are at 99.6% over it. */
+window.xeeonos-glass {
+  --xeeonos-view: var(--view-bg-color);
+  --xeeonos-headerbar: var(--headerbar-bg-color);
+}
+
+window.xeeonos-glass .content-pane {
+  --view-bg-color: color-mix(in srgb, var(--xeeonos-view) 99.6%, transparent);
+  --headerbar-bg-color: color-mix(in srgb, var(--xeeonos-headerbar) 99.6%, transparent);
+  --xeeonos-content: color-mix(in srgb, var(--window-bg-color) 99.6%, transparent);
+  background-color: var(--xeeonos-content);
+  background-image: linear-gradient(var(--xeeonos-content), var(--xeeonos-content));
+}
+
+window.xeeonos-glass .sidebar-pane {
+  background-color: color-mix(in srgb, var(--sidebar-bg-color) 85%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+window.xeeonos-glass .sidebar-pane:backdrop {
+  background-color: color-mix(in srgb, var(--sidebar-backdrop-color) 85%, transparent);
+}
+
+window.xeeonos-glass .sidebar-pane .sidebar-pane {
+  background-color: transparent;
+  backdrop-filter: none;
+}

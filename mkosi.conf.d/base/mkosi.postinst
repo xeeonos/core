@@ -5,7 +5,7 @@
 set -euo pipefail
 
 version=${IMAGE_VERSION:?}
-# The name people read (hostnamectl, GNOME, the boot messages): 26.12.8, 27.1 (testing build).
+# The name people read (hostnamectl, GNOME, the boot messages): 27.1 (testing build), 27.1.1.
 pretty=$("$SRCDIR/tools/display-name.sh" "$version")
 cat >>"$BUILDROOT/usr/lib/os-release" <<EOS
 VERSION="$version"

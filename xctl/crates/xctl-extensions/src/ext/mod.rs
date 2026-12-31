@@ -87,7 +87,7 @@ pub use refresh::{prune, refresh, set_update_note};
 use remove::*;
 
 /// One extension, as described by its `.conf` file.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Extension {
     pub name: String,
     /// The name people read (Title=, "Virtual Machines"); empty: the name.
@@ -326,10 +326,10 @@ pub fn run(args: &[String]) -> Result<()> {
         Some("disable") => reported(disable(&args[1..])),
         Some("install") => install(&args[1..]),
         Some("remove") => remove(&args[1..]),
-        Some("activate") => activate(),
+        Some("activate") => activate(&args[1..]),
         Some(other) => Err(err(format!(
-            "unknown extensions command '{other}' (expected list, search <text>, enable <name>, \
-             disable <name>, install <file> or remove <name>)"
+            "unknown extensions command '{other}' (expected list, search <text>, enable <name>..., \
+             disable <name>..., install <file> or remove <name>)"
         ))),
     }
 }
@@ -700,8 +700,8 @@ mod tests {
 
     #[test]
     fn file_names() {
-        let file = update_file("26.12-testing.7", "docker");
-        assert_eq!(file, "xeeonos_26.12-testing.7.docker.xext");
+        let file = update_file("26.12-1T7", "docker");
+        assert_eq!(file, "xeeonos_26.12-1T7.docker.xext");
         assert_eq!(extension_of(&file), Some("docker"));
         assert_eq!(extension_of("xeeonos_0.1.0.usr-x86-64.abc.raw.zst"), None);
         assert_eq!(extension_of("xeeonos_0.1.0.efi"), None);

@@ -60,22 +60,21 @@ pub fn choose(disks: Vec<Disk>) -> Result<Option<Plan>> {
             ui::message(
                 &tr(TITLE),
                 &tr(
-                    "No disk fits. XeeonOS needs {size} on a whole disk, or {size} of free \
-                     space next to another system.\n\n{why}",
+                    "No suitable disk was found. XeeonOS requires a whole disk of at least {size}, or {size} of free space alongside another system.\n\n{why}",
                 )
                 .replace("{size}", &human(MIN_BYTES))
                 .replace("{why}", &why.join("\n")),
             )?;
             continue;
         }
-        let Some(path) = ui::menu(&tr(TITLE), &tr("Choose the disk:"), &items, None)? else {
+        let Some(path) = ui::menu(&tr(TITLE), &tr("Select a disk:"), &items, None)? else {
             continue;
         };
         let plan = match mode.as_str() {
             "whole" => Plan::new(&path, Mode::Whole),
             "free" => Plan::new(&path, Mode::Free),
             _ => {
-                ui::working(&tr(TITLE), &tr("Looking at the partitions..."));
+                ui::working(&tr(TITLE), &tr("Reading the partitions..."));
                 let disk = disks::disk(&path, true)?;
                 match edit(&disk)? {
                     Some(plan) => plan,
@@ -294,7 +293,7 @@ fn partition_menu(part: &disks::Part, plan: &mut Plan) -> Result<()> {
     let resized = plan.resize.iter().any(|r| r.partition == part.node);
     let mut items: Vec<(String, String)> = Vec::new();
     if deleted || resized {
-        items.push(("restore".into(), tr("Restore: leave it as it is")));
+        items.push(("restore".into(), tr("Keep: leave it unchanged")));
     }
     if !deleted {
         match (&part.no_shrink, part.min_size) {
@@ -304,7 +303,7 @@ fn partition_menu(part: &disks::Part, plan: &mut Plan) -> Result<()> {
             (Some(why), _) => items.push(("cannot".into(), format!("(Cannot be resized: {why})"))),
             _ => {}
         }
-        items.push(("delete".into(), tr("Delete (everything on it is lost)")));
+        items.push(("delete".into(), tr("Delete (all data on it will be lost)")));
         if part.is_esp() {
             items.push(("efi".into(), tr("Use as the EFI System Partition")));
         }
@@ -364,7 +363,7 @@ fn partition_menu(part: &disks::Part, plan: &mut Plan) -> Result<()> {
 fn free_menu(f: Free, plan: &mut Plan) -> Result<()> {
     let mut items = Vec::new();
     if f.size >= MIN_BYTES {
-        items.push(("xeeonos".to_string(), tr("Give it to XeeonOS")));
+        items.push(("xeeonos".to_string(), tr("Use it for XeeonOS")));
     }
     items.push(("create".to_string(), tr("Create a partition here")));
     let Some(choice) = ui::menu(
@@ -398,7 +397,10 @@ fn free_menu(f: Free, plan: &mut Plan) -> Result<()> {
             };
             let size = round_down(size.min(room), MIB);
             if size < 16 * MIB {
-                ui::message(&tr("New partition"), &tr("A partition is at least 16 MiB."))?;
+                ui::message(
+                    &tr("New partition"),
+                    &tr("A partition must be at least 16 MiB."),
+                )?;
                 return Ok(());
             }
             let fs_items: Vec<(String, String)> = NEW_FILESYSTEMS
@@ -407,7 +409,7 @@ fn free_menu(f: Free, plan: &mut Plan) -> Result<()> {
                     let what = match *f {
                         "ext4" => "ext4 (Linux)",
                         "ntfs" => "NTFS (Windows)",
-                        "exfat" => "exFAT (every system)",
+                        "exfat" => "exFAT (all systems)",
                         _ => "FAT32 (every system, files up to 4 GB)",
                     };
                     (f.to_string(), what.to_string())
@@ -518,7 +520,7 @@ fn choose_efi(disk: &Disk, plan: &mut Plan) -> Result<()> {
         .collect();
     items.push((
         "new".into(),
-        tr("A new one (1 GiB of the space for XeeonOS)"),
+        tr("Create a new one (1 GiB taken from the space for XeeonOS)"),
     ));
     let current = match &plan.efi {
         Some(Efi::Existing(n)) => Some(n.as_str()),
@@ -527,7 +529,9 @@ fn choose_efi(disk: &Disk, plan: &mut Plan) -> Result<()> {
     };
     let Some(choice) = ui::menu(
         &tr("EFI System Partition"),
-        &tr("Where systemd-boot goes (and the kernels, if it has room):"),
+        &tr(
+            "Select the partition for systemd-boot (and for the kernels, if there is enough space):",
+        ),
         &items,
         current,
     )?
@@ -552,7 +556,7 @@ fn ask_size(title: &str, text: &str, now: u64) -> Result<Option<u64>> {
         };
         let Some(answer) = ui::input(
             title,
-            &tr("{text}\n\nIn GiB (or M for MiB):").replace("{text}", text),
+            &tr("{text}\n\nSize in GiB (add M for MiB):").replace("{text}", text),
             &init,
         )?
         else {
@@ -562,7 +566,7 @@ fn ask_size(title: &str, text: &str, now: u64) -> Result<Option<u64>> {
             Some(n) => return Ok(Some(n)),
             None => ui::message(
                 title,
-                &tr("\"{answer}\" is not a size, e.g. 40 or 40G or 500M.")
+                &tr("\"{answer}\" is not a valid size. Examples: 40, 40G or 500M.")
                     .replace("{answer}", &answer.to_string()),
             )?,
         }
@@ -632,7 +636,7 @@ pub fn confirm(disk: &Disk, plan: &Plan, ops: &[String]) -> Result<bool> {
     } else {
         ui::yes_no(
             &tr("Summary"),
-            &tr("{summary}\n\nThe boot menu also offers the other systems. Install?")
+            &tr("{summary}\n\nThe other systems will also be available in the boot menu. Start the installation?")
                 .replace("{summary}", &summary.to_string()),
             false,
         )

@@ -61,7 +61,10 @@ pub fn refresh(from: Option<String>, keyrings: &[PathBuf], check: bool) -> Resul
     }
     if stale.is_empty() {
         progress::status("up-to-date", Some(&version), "");
-        println!("Extensions: up to date for XeeonOS {version}.");
+        println!(
+            "Extensions: up to date for XeeonOS {}.",
+            crate::version::display(&version)
+        );
         return Ok(());
     }
     if check {

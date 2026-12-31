@@ -19,7 +19,11 @@ pub struct Progress {
     steps: u32,
     step: u32,
     phase: String,
+    /// The text of the step, in English (for the graphical installer, which
+    /// translates it itself, and for scripts).
     detail: String,
+    /// The same text in the language of the moment, for the progress bar.
+    shown: String,
     percent: u32,
     printed: u32,
 }
@@ -33,6 +37,7 @@ impl Progress {
             step: 0,
             phase: String::new(),
             detail: String::new(),
+            shown: String::new(),
             percent: 0,
             printed: 0,
         }
@@ -41,9 +46,17 @@ impl Progress {
     /// The next step begins: `phase` for the app (download, verify,
     /// partitions, write, boot), `text` for people.
     pub fn step(&mut self, phase: &str, text: &str) {
+        self.step_fill(phase, text, &[]);
+    }
+
+    /// A step whose text has values in it: `template` (e.g. "Checking the
+    /// files of XeeonOS {version}...") is translated, then each `{key}` is
+    /// replaced by its value.
+    pub fn step_fill(&mut self, phase: &str, template: &str, values: &[(&str, &str)]) {
         self.step += 1;
         self.phase = phase.to_string();
-        self.detail = text.to_string();
+        self.set_text(template, values);
+        let text = self.detail.clone();
         self.percent = 0;
         self.printed = 0;
         if !self.terminal {
@@ -86,11 +99,27 @@ impl Progress {
 
     /// What is happening inside the step.
     pub fn detail(&mut self, text: &str) {
-        self.detail = text.to_string();
+        self.detail_fill(text, &[]);
+    }
+
+    /// What is happening inside the step, with values (as `step_fill`).
+    pub fn detail_fill(&mut self, template: &str, values: &[(&str, &str)]) {
+        self.set_text(template, values);
+        let text = self.detail.clone();
         if !self.terminal {
             println!("      {text}");
         }
         self.show();
+    }
+
+    fn set_text(&mut self, template: &str, values: &[(&str, &str)]) {
+        let fill = |t: String| {
+            values
+                .iter()
+                .fold(t, |t, (key, value)| t.replace(&format!("{{{key}}}"), value))
+        };
+        self.detail = fill(template.to_string());
+        self.shown = fill(tr(template));
     }
 
     /// How far the step is.
@@ -119,12 +148,11 @@ impl Progress {
         if let Some(child) = &mut self.gauge
             && let Some(stdin) = child.stdin.as_mut()
         {
-            // The steps' texts that are not made up of values are translated
-            // (the status file for the graphical installer stays in English).
+            // The status file for the graphical installer stays in English.
             let step = tr("(step {step} of {steps})")
                 .replace("{step}", &self.step.to_string())
                 .replace("{steps}", &self.steps.to_string());
-            let _ = write!(stdin, "XXX\n{overall}\n{} {step}\nXXX\n", tr(&self.detail));
+            let _ = write!(stdin, "XXX\n{overall}\n{} {step}\nXXX\n", self.shown);
             let _ = stdin.flush();
         }
         xctl_fetch::progress::install_status(

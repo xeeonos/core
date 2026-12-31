@@ -192,7 +192,10 @@ pub(super) fn show(args: &[String], opts: &ListOptions) -> Result<()> {
         if !opts.available_only {
             println!();
         }
-        println!("Available for XeeonOS {version}:");
+        println!(
+            "Available for XeeonOS {}:",
+            crate::version::display(&version)
+        );
         match (&note, available.is_empty()) {
             (Some(note), _) => println!("  {note}"),
             (None, true) => println!("{none}"),
@@ -200,7 +203,7 @@ pub(super) fn show(args: &[String], opts: &ListOptions) -> Result<()> {
         }
     }
     println!();
-    println!("Turn on or off with: sudo xctl extensions enable|disable <name>");
+    println!("Turn on or off with: sudo xctl extensions enable|disable <name>...");
     Ok(())
 }
 

@@ -52,7 +52,7 @@ Commands:
                          be started (or installed) again.
   channel                Show the update channel.
   channel list           List the channels (needs the network): stable
-                         (fixed versions YY.MM.S), testing (what comes
+                         (fixed versions: 27, 27.1, 27.0.1), testing (what comes
                          next).
   channel set <name>     Switch to the channel <name> (only one that exists).
   channel reset          Go back to the channel this version was built for.
@@ -66,19 +66,21 @@ Commands:
   extensions search <text>
                          The installed and available extensions whose name
                          or description contains <text>.
-  extensions enable <name>
-                         Turn an extension on (an optional one is downloaded
-                         first), at once (one with kernel modules: from the
-                         next restart). Offers to turn on the extensions it
-                         needs, and to turn off those it cannot be on with.
+  extensions enable <name>...
+                         Turn one or more extensions on (an optional one is
+                         downloaded first), at once (one with kernel
+                         modules: from the next restart). Offers to turn on
+                         the extensions they need, and to turn off those
+                         they cannot be on with. One that cannot be turned
+                         on is left out, the others go on.
       --from <source>    Download it from <source> instead of the registry
                          (a directory, an http(s) URL, or oci://...).
       --keyring <file>   Also accept the keys in <file>.
       --yes              Do not ask (turn on what it needs, off what it
                          cannot be on with).
       --no-apply         Only from the next restart.
-  extensions disable <name> [--yes] [--no-apply]
-                         Turn an extension off, at once (with --no-apply, or
+  extensions disable <name>... [--yes] [--no-apply]
+                         Turn one or more extensions off, at once (with --no-apply, or
                          one with kernel modules: from the next restart). A
                          special one asks first; so does one that others
                          need (they are turned off too).
@@ -158,15 +160,40 @@ Commands:
                          first).
   health                 Is the disk in good shape? (Btrfs errors, SMART;
                          checked daily.)
-  report                 Write a report for a bug (versions, disks, logs)
-                         to /var/tmp, to attach to it.
+  report [--output <folder|file>]
+                         Write a report for a bug (versions, disks, logs),
+                         to attach to it: in your home folder, or there (a
+                         folder gets xeeonos-report-<date>.tar.zst inside).
   graphics-wait [--timeout <seconds>]
                          Wait until the graphics cards have their drivers
                          (at start, before anything graphical; default 30
                          seconds at most).
   help                   Show this help.";
 
+/// A reader that stops early (`xctl status | head -3`) closes the pipe, and
+/// printing then panics with "failed printing to stdout: Broken pipe".
+/// Leave quietly instead, with the status of a program stopped by SIGPIPE
+/// (141), as other command-line tools do. Only xctl's own output: SIGPIPE
+/// itself stays ignored, so a program that xctl feeds and that stops early
+/// is still an error that xctl handles (an update is never cut short).
+fn quiet_broken_pipe() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let payload = info.payload();
+        let message = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        if message.starts_with("failed printing to std") && message.ends_with("(os error 32)") {
+            std::process::exit(141);
+        }
+        default_hook(info);
+    }));
+}
+
 fn main() {
+    quiet_broken_pipe();
     // All arguments except the program name.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (command, rest) = match args.split_first() {

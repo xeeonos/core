@@ -2,9 +2,9 @@ name: Build
 
 # Branches = channels (tools/version.sh, docs/updates.md):
 # - testing: every push (merge) is built, tested and published
-#   (26.12-testing.7);
+#   (27.1-2T3);
 # - stable: every push (merge of a pull request) is published as the next
-#   YY.MM.S by stable.yml, which calls this workflow with that version and
+#   stable version (27.0-<c>S<n>, 27.1-..., 27.1.1-...) by stable.yml, which calls this workflow with that version and
 #   the commit to build.
 # Pull requests build and test, but never publish anything. Pull requests to
 # stable run every test (no targeting), plus the update from the stable
@@ -20,17 +20,24 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Stable version to build and publish (YY.MM.S, from stable.yml)
+        description: Stable version to build and publish (YY.M or YY.M.P, from stable.yml)
         type: string
         required: true
       ref:
         description: Commit to build
         type: string
         required: true
+      branch:
+        description: The branch of the pull request merged (its end says the kind, tools/next-stable.sh)
+        type: string
+        default: ''
 
-# The stable version, when called by stable.yml (tools/version.sh reads it).
+# The stable version, when called by stable.yml (tools/version.sh reads it),
+# and the branch it comes from (tools/build-code.sh: a patch stays in the
+# cycle of the version it fixes).
 env:
   XEEONOS_VERSION: ${{ inputs.version }}
+  STABLE_BRANCH: ${{ inputs.branch }}
 
 # A new push to a pull request replaces its running checks.
 # A stable publish (stable.yml) has its own group and is never cancelled.
@@ -72,6 +79,11 @@ jobs:
       - name: Build codes (tools/test-build-code.sh)
         working-directory: .
         run: tools/test-build-code.sh
+      # The numbers of the stable versions (major 27, minor 27.1, patch
+      # 27.0.1) and the name of the testing builds.
+      - name: Version numbers (tools/test-next-stable.sh)
+        working-directory: .
+        run: tools/test-next-stable.sh
       # The apps (apps/, GTK 4 + libadwaita): Ubuntu 24.04 has the versions
       # they need (GTK 4.14, libadwaita 1.5).
       - name: The apps (format, lint, unit tests)
@@ -145,7 +157,7 @@ jobs:
       # (tools/ci/affects.txt) it is not built.
       # The build code (tools/build-code.sh): reserved by the job code for a
       # published build, the next free one otherwise. It is part of the
-      # version (tools/version.sh: 27.1-2T3, 27.1.1-1S25). The next version's
+      # version (tools/version.sh: 27.1-2T3, 27.0-1S25, 27.0.1-1S26). The next version's
       # code comes after it (never published: D).
       - name: Build code
         env:
@@ -241,13 +253,18 @@ jobs:
           key: arch-packages-${{ env.SNAPSHOT }}-${{ hashFiles('mkosi.conf', 'mkosi.conf.d/**/*.conf', 'mkosi.profiles/**/*.conf', 'mkosi.initrd.conf/**/*.conf', 'extensions/**/*.conf') }}
           restore-keys: arch-packages-${{ env.SNAPSHOT }}-
 
+      # The version worked out once, above: a testing name follows the
+      # stables published (tools/next-stable.sh), so working it out again
+      # later in the run could give another one.
       - name: Compute version
         if: env.REUSE != 'yes'
+        env:
+          IMAGE_VERSION: ${{ steps.images.outputs.version }}
         run: |
-          echo "VERSION=$(tools/version.sh)" >> "$GITHUB_ENV"
+          echo "VERSION=$IMAGE_VERSION" >> "$GITHUB_ENV"
           # The "next" version, built only to test updating to it (its own
           # build code is in its os-release and manifest: NEXT_BUILD_CODE).
-          echo "NEXT=$(tools/version.sh).1" >> "$GITHUB_ENV"
+          echo "NEXT=$IMAGE_VERSION.1" >> "$GITHUB_ENV"
 
       # UEFI Secure Boot (docs/secure-boot.md): pull requests are signed with
       # a throwaway key made for this run; channel builds with the XeeonOS
@@ -311,7 +328,7 @@ jobs:
         run: |
           tools/retry.sh mkosi $SECUREBOOT --force --profile=live --image-version="$VERSION" build
           mkdir -p out/live
-          mv "mkosi.output/xeeonos_$VERSION.efi" out/live/
+          mv "mkosi.output/xeeonos_$VERSION.efi" "mkosi.output/xeeonos_$VERSION.usr.erofs" "mkosi.output/xeeonos_$VERSION.usr.verity" out/live/
           rm -rf mkosi.output
           ls -lhR out/
 
@@ -360,8 +377,8 @@ jobs:
   test:
     name: Test ${{ matrix.test }}
     needs: build
-    # build needs the job code, skipped on pull requests: without this the
-    # default condition would skip the tests too.
+    # (Not the default success(): the job code, before build, is skipped on
+    # pull requests, and that would skip the tests too.)
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -475,24 +492,40 @@ jobs:
           if-no-files-found: ignore
 
   # From the stable version published today to this build: pull requests to
-  # stable and the publishing of stable (tools/ci/stable-update.sh).
+  # stable and the publishing of stable (tools/ci/stable-update.sh), and pull
+  # requests to testing that touch it (tools/ci/affects.txt): the xctl
+  # people have installed must take the new names too.
   stable-update:
     name: Test stable-update
     needs: build
     if: >-
       !cancelled() && needs.build.result == 'success' &&
-      (github.base_ref == 'stable' || inputs.version != '')
+      (github.event_name == 'pull_request' || inputs.version != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
+      - name: Is this test touched by the pull request?
+        if: github.event_name == 'pull_request' && github.base_ref != 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}/files?per_page=100" \
+            --paginate --jq '.[].filename' > "$RUNNER_TEMP/changed.txt"
+          set -o pipefail
+          if ! tools/ci/affected.sh stable-update < "$RUNNER_TEMP/changed.txt" | tee -a "$GITHUB_STEP_SUMMARY"; then
+            echo "SKIP=yes" >> "$GITHUB_ENV"
+          fi
       - uses: ./.github/actions/vm-tools
+        if: env.SKIP != 'yes'
       - name: Download the update files of this build
+        if: env.SKIP != 'yes'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: update-system
@@ -500,6 +533,7 @@ jobs:
           run-id: ${{ needs.build.outputs.run }}
           github-token: ${{ github.token }}
       - name: Run tools/ci/stable-update.sh
+        if: env.SKIP != 'yes'
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: tools/ci/stable-update.sh
@@ -515,7 +549,7 @@ jobs:
   # through workflow_call), after every test passed.
   publish:
     name: Publish update to ghcr.io
-    needs: [code, test, stable-update]
+    needs: [code, build, test, stable-update]
     if: >-
       !cancelled() && (github.event_name == 'push' || inputs.version != '') &&
       needs.test.result == 'success' &&
@@ -530,11 +564,14 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0 # the changelog compares with the previous version
 
+      # The version of the images built (not worked out again: a stable
+      # published meanwhile would change a testing name).
       - name: Compute version and release target
         env:
           BUILD_CODE: ${{ needs.code.outputs.code }}
+          IMAGE_VERSION: ${{ needs.build.outputs.version }}
         run: |
-          echo "VERSION=$(tools/version.sh)" >> "$GITHUB_ENV"
+          echo "VERSION=$IMAGE_VERSION" >> "$GITHUB_ENV"
           echo "CHANNEL=$(tools/version.sh --channel)" >> "$GITHUB_ENV"
           echo "TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
@@ -643,9 +680,9 @@ jobs:
       # downloads the system from its channel, signed like every update),
       # on GitHub Releases (docs/updates.md). The full ISO, over GitHub's
       # 2 GiB limit, stays in the run's artifact xeeonos-iso.
-      # testing -> pre-release v26.11-testing.42, and only the newest one is
+      # testing -> pre-release v27.1-2T3, and only the newest one is
       # kept (older testing pre-releases and their tags are deleted);
-      # stable  -> release v26.12.2 marked "Latest", all kept.
+      # stable  -> release v27.0-1S25 ("XeeonOS 27") marked "Latest", all kept.
       # With SHA256SUMS signed by the update signing key. The release makes
       # the tag v<version> on the commit that was built.
       - name: Publish the ISO on GitHub Releases
@@ -654,7 +691,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_CODE: ${{ needs.code.outputs.code }}
         run: |
-          # The title people read: "XeeonOS 26.12.8, build 0S1".
+          # The title people read: "XeeonOS 27.1 (testing build), build 2T3".
           title="XeeonOS $(tools/display-name.sh "$VERSION" "$BUILD_CODE")"
           cd out/iso
           iso=xeeonos-$VERSION-net.iso

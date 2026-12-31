@@ -1,0 +1,76 @@
+#!/bin/bash
+# The live ISO's /usr is not carried in its UKI (which then needed about
+# 5 GB of RAM, and more than the firmware of a 4 GB computer can load): it
+# becomes one erofs image, compressed with LZMA, with a dm-verity hash tree
+# after it, written next to the UKI (xeeonos_<version>.usr.erofs).
+# tools/mkiso.sh puts it on the ISO as live/usr.erofs; at start /live/init
+# (mkosi.profiles/live/init/live-init.c) finds the ISO (USB stick, DVD, or
+# an ISO file on a Ventoy stick), checks the image with dm-verity against
+# the hash kept in the UKI (/live/usr.verity, signed with the UKI) and
+# mounts it read-only on /usr, as on an installed XeeonOS.
+set -euo pipefail
+root=$BUILDROOT
+image=$OUTPUTDIR/xeeonos_${IMAGE_VERSION:?}.usr.erofs
+
+# 1. The drivers /live/init needs before /usr is there, with what they
+# depend on (modules.dep), in an order that loads each after its
+# dependencies. Arch's kernel has the rest built in (SATA, SCSI disks,
+# virtio, USB host controllers).
+kver=$(basename "$(find "$root/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d | head -n 1)")
+moddir=$root/usr/lib/modules/$kver
+mkdir -p "$root/live/modules"
+: >"$root/live/modules/order"
+declare -A done=()
+add() { # <path of a module, relative to $moddir>
+    local m=$1 deps d
+    [[ -n ${done[$m]:-} ]] && return
+    done[$m]=1
+    deps=$(grep -E "^${m//./\\.}:" "$moddir/modules.dep" | cut -d: -f2)
+    for d in $deps; do add "$d"; done
+    cp "$moddir/$m" "$root/live/modules/"
+    basename "$m" >>"$root/live/modules/order"
+}
+for name in sr_mod isofs usb-storage uas nvme mmc_block sdhci-pci \
+    exfat vfat ntfs3 nls_cp437 nls_iso8859-1 nls_utf8 loop dm-mod dm-verity erofs; do
+    # modules.dep names files with - or _ as the source has them.
+    pattern="(^|/)$(sed 's/[-_]/[-_]/g' <<<"$name")\.ko[^:/]*:"
+    m=$(grep -oE "^[^:]*$pattern" "$moddir/modules.dep" | head -n 1 | sed 's/:$//' || true)
+    if [[ -n $m ]]; then
+        add "$m"
+    else
+        echo "live: module $name is built into the kernel (or missing)"
+    fi
+done
+echo "live: modules: $(tr '\n' ' ' <"$root/live/modules/order")"
+
+# 2. The image. 1 MiB clusters: about as small as the old zstd -19 initrd.
+# --all-root: the build does not run as root, so the files would keep the
+# builder's user id (a set-user-id `mount` owned by it then refuses to
+# work); mkosi makes initrd cpios the same way (--owner=0:0).
+mkfs.erofs -zlzma -C1048576 --all-root --quiet "$image" "$root/usr"
+size=$(stat -c %s "$image")
+# dm-verity, 4 KiB blocks, the hash tree after the data in the same file.
+out=$(veritysetup format --no-superblock --data-block-size=4096 --hash-block-size=4096 \
+    --hash-offset="$size" "$image" "$image")
+hash=$(awk '/^Root hash:/ {print $3}' <<<"$out")
+salt=$(awk '/^Salt:/ {print $2}' <<<"$out")
+[[ -n $hash && -n $salt ]] || { echo "live: veritysetup said: $out" >&2; exit 1; }
+# In the UKI, and next to the image (tools/mkiso.sh puts it on the ISO too,
+# so that /live/init can tell this build's ISO from another one).
+echo "$((size / 4096)) $((size / 4096)) $hash $salt" >"$root/live/usr.verity"
+cp "$root/live/usr.verity" "${image%.erofs}.verity"
+echo "live: /usr: $(du -h "$image" | cut -f1) with its hash tree, root hash $hash"
+
+# 3. /usr in the initrd: only what mkosi still reads to make the UKI (the
+# kernel, systemd-stub and microcode were already set aside): os-release and
+# the kernel command line. /live/init mounts the image over it.
+keep=$(mktemp -d)
+for f in lib/os-release lib/kernel/cmdline; do
+    if [[ -e $root/usr/$f ]]; then
+        mkdir -p "$keep/$(dirname "$f")"
+        cp -a "$root/usr/$f" "$keep/$f"
+    fi
+done
+find "$root/usr" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+cp -a "$keep/." "$root/usr/"
+rm -rf "$keep"

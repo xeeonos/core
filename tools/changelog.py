@@ -19,8 +19,12 @@ publish job). Sections:
     (tools/arch-snapshot.py);
   - Known issues: the open "accepted-bug" issues (Arch bugs shipped with a
     security fix).
+A version with a text of its own, docs/releases/<version>.md (27.0.md),
+shows that text instead of the list of changes; the Arch Linux part and the
+known issues still follow it.
 The previous version is the newest tag of the channel on GitHub
-(v<YY.MM>.<S> for stable, v<YY.MM>-testing.<n> for testing) other than
+(v<YY.M>[.<P>]-<c>S<n> for stable, v<YY.M>-<c>T<n> for testing; the newest
+by build code) other than
 <version>. Needs a full clone with the tags, and gh (GH_TOKEN) for the pull
 request titles and the issues. A part that cannot be worked out says so;
 the script itself does not fail because of it.
@@ -50,22 +54,26 @@ def gh(path, jq=None):
 
 
 def version_key(tag):
-    return [int(x) for x in re.findall(r"\d+", tag)]
+    """Newest = the highest build code (cycle, then count: 27.0.1-1S26 is
+    newer than 27.0-1S25); the names before the codes by their numbers."""
+    m = re.search(r"-(\d+)[A-Z](\d+)$", tag)
+    if m:
+        return [1, int(m[1]), int(m[2])]
+    return [0] + [int(x) for x in re.findall(r"\d+", tag)]
 
 
 def previous_tag(version, channel):
     tags = run("git", "ls-remote", "--tags", "--refs", "origin", "v*").split()
     tags = [t.rsplit("/", 1)[-1] for t in tags if t.startswith("refs/tags/")]
     if channel == "testing":
-        mine = [t for t in tags if re.fullmatch(r"v\d+\.\d+-(testing\.\d+|\d+T\d+)", t)]
+        mine = [t for t in tags if re.fullmatch(r"v\d+\.\d+-\d+T\d+", t)]
+        # The first testing build named with its code comes after
+        # v26.12-testing.506, the last one without; that pre-release and its
+        # tag go when the new one is published (build.yml).
+        mine = mine or [t for t in tags if re.fullmatch(r"v\d+\.\d+-testing\.\d+", t)]
     else:
-        mine = [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+(-\d+S\d+)?", t)]
+        mine = [t for t in tags if re.fullmatch(r"v\d+\.\d+(\.\d+)?-\d+S\d+", t)]
     mine = [t for t in mine if t != f"v{version}"]
-    # Once there are names with the build code (27.1-2T3, 26.12.8-0S1), the
-    # older names only count when there is nothing else: their numbers do not
-    # compare with the codes (27.1-testing.481 would look newer than 27.1-2T3).
-    coded = [t for t in mine if re.search(r"-\d+[TS]\d+$", t)]
-    mine = coded or mine
     return max(mine, key=version_key) if mine else None
 
 
@@ -269,6 +277,12 @@ def main():
         out += ["", "## Known issues", "",
                 "Arch bugs shipped together with a security fix:", ""]
         out += [f"- {t} ([#{n}]({u}))" for n, t, u in bugs]
+
+    # The text written for this version, in place of the list of changes.
+    own = HERE.parent / "docs/releases" / f"{version.split('-')[0]}.md"
+    if channel == "stable" and own.is_file():
+        out = [own.read_text().rstrip(), "", "---", "",
+               "## Arch Linux: packages, news and security fixes"] + out[out.index("## Arch Linux") + 1:]
 
     text = "\n".join(out)
     # GitHub release notes hold at most 125000 characters.

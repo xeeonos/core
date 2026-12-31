@@ -121,8 +121,7 @@ fn restore(name: &str, yes: bool) -> Result<bool> {
         && !ui::yes_no(
             &tr("Restore data"),
             &tr(
-                "Bring back settings and users' files as they were in {name}?\n\nThe \
-                 current state is saved first as one more snapshot.",
+                "Restore settings and user files to how they were in {name}?\n\nThe current state will be saved as a new snapshot first.",
             )
             .replace("{name}", name),
             true,
@@ -183,7 +182,10 @@ fn label(name: &str) -> String {
         "manual" => "taken by hand".to_string(),
         "before-restore" => "before a restore".to_string(),
         r => match r.strip_prefix("before-") {
-            Some(version) => format!("before the update to {version}"),
+            Some(version) => format!(
+                "before the update to {}",
+                crate::version::labeled(version, None)
+            ),
             None => r.to_string(),
         },
     };
@@ -199,7 +201,7 @@ pub fn screen() -> Result<()> {
     let items: Vec<(String, String)> = names.iter().rev().map(|n| (n.clone(), label(n))).collect();
     let Some(name) = ui::menu(
         &tr("Restore data"),
-        &tr("Settings and users' files as they were at:"),
+        &tr("Select the point in time to restore settings and user files to:"),
         &items,
         None,
     )?
@@ -211,7 +213,8 @@ pub fn screen() -> Result<()> {
     }
     ui::message(
         &tr("Restore data"),
-        &tr("Done: settings and files are back as in {name}.").replace("{name}", &name.to_string()),
+        &tr("Settings and files have been restored to {name}.")
+            .replace("{name}", &name.to_string()),
     )
 }
 
@@ -232,6 +235,10 @@ mod label_tests {
         assert_eq!(
             label("2026-12-03_221005-before-restore"),
             "2026-12-03 22:10  before a restore"
+        );
+        assert_eq!(
+            label("2026-12-27_203000-before-27.0-1T34"),
+            "2026-12-27 20:30  before the update to 27 (testing build), build number 1T34"
         );
         assert_eq!(label("odd"), "odd");
     }

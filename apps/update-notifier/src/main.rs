@@ -96,17 +96,14 @@ fn code_of(version: &str) -> Option<&str> {
 
 /// The channel of a version, as xctl's version::channel_of.
 fn channel_of(version: &str) -> Option<&'static str> {
-    let (base, rest) = version.split_once('-').unwrap_or((version, ""));
+    let (base, _) = version.split_once('-').unwrap_or((version, ""));
     let dots = base.matches('.').count();
     if !base.chars().all(|c| c.is_ascii_digit() || c == '.') {
         return None;
     }
     match (code_of(version), dots) {
         (Some(c), 1) if c.contains('T') => Some("testing"),
-        (Some(c), 2) if c.contains('S') => Some("stable"),
-        (Some(_), _) => None,
-        (None, 1) if rest.starts_with("testing.") => Some("testing"),
-        (None, 2) if rest.is_empty() => Some("stable"),
+        (Some(c), 1 | 2) if c.contains('S') => Some("stable"),
         _ => None,
     }
 }
@@ -115,6 +112,11 @@ fn channel_of(version: &str) -> Option<&'static str> {
 /// shown here: testing builds are "a new testing build").
 fn display(version: &str) -> String {
     let (base, _) = version.split_once('-').unwrap_or((version, ""));
+    // A major, YY.0, reads YY (27.0-1S25 -> 27); its fixes keep the 0.
+    let base = base
+        .strip_suffix(".0")
+        .filter(|b| !b.contains('.'))
+        .unwrap_or(base);
     match channel_of(version) {
         Some("stable") => base.to_string(),
         _ => version.to_string(),
@@ -132,7 +134,7 @@ fn note_for(
     running: &str,
 ) -> Option<Note> {
     if let Some(v) = installed.map(first_line).filter(|v| !v.is_empty()) {
-        // Testing builds of the same month have the same name: "the new
+        // Testing builds of the same version have the same name: "the new
         // testing build" (Settings says the same).
         let title = if channel_of(v) == Some("testing") {
             tr("The new testing build is ready")
@@ -142,7 +144,7 @@ fn note_for(
         return Some(Note {
             key: format!("installed {v}"),
             title,
-            body: tr("Restart the computer to start using it."),
+            body: tr("Restart the computer to start using the new version."),
             restart: true,
         });
     }
@@ -151,7 +153,7 @@ fn note_for(
         return Some(Note {
             key: format!("restart {}", restart.join(" ")),
             title: tr("System extensions are ready"),
-            body: tr("Restart the computer to finish the changes to: {names}.")
+            body: tr("Restart the computer to finish applying the changes to: {names}.")
                 .replace("{names}", &restart.join(", ")),
             restart: true,
         });
@@ -169,7 +171,7 @@ fn note_for(
                 } else {
                     tr("Stable")
                 };
-                tr("Installing it moves this computer to the {channel} channel. Open Settings to install it.")
+                tr("Installing it switches this computer to the {channel} channel. Open Settings to install it.")
                     .replace("{channel}", &name)
             }
             _ => tr("Open Settings to install it."),
@@ -477,7 +479,7 @@ mod tests {
         assert_eq!(n.key, "restart rocm amdgpu");
         assert_eq!(
             n.body,
-            "Restart the computer to finish the changes to: rocm, amdgpu."
+            "Restart the computer to finish applying the changes to: rocm, amdgpu."
         );
         let n = note_for(
             None,
@@ -490,6 +492,11 @@ mod tests {
         assert_eq!(n.key, "system 26.12.2");
         assert_eq!(n.title, "XeeonOS 26.12.2 is available");
         assert!(!n.restart);
+        // A major reads "27"; its fix keeps the 0.
+        let n = note_for(None, None, Some("27.0-1S25\n1S25\n"), None, "26.12.8-0S1").unwrap();
+        assert_eq!(n.title, "XeeonOS 27 is available");
+        let n = note_for(Some("27.0.1-1S26\n1S26\n"), None, None, None, "27.0-1S25").unwrap();
+        assert_eq!(n.title, "XeeonOS 27.0.1 is ready");
         let n = note_for(
             None,
             None,
@@ -509,11 +516,11 @@ mod tests {
         let n = note_for(None, None, Some("27.1-2T3\n"), None, "27.1.1-1S25").unwrap();
         assert_eq!(
             n.body,
-            "Installing it moves this computer to the Testing channel. Open Settings to install it."
+            "Installing it switches this computer to the Testing channel. Open Settings to install it."
         );
         let n = note_for(Some("27.1.2-1S26\n1S26\n"), None, None, None, "27.1.1-1S25").unwrap();
         assert_eq!(n.title, "XeeonOS 27.1.2 is ready");
-        let n = note_for(Some("26.12-testing.500\n"), None, None, None, "26.12.7").unwrap();
+        let n = note_for(Some("27.1-2T5\n2T5\n"), None, None, None, "27.1-2T4").unwrap();
         assert_eq!(n.title, "The new testing build is ready");
     }
 }

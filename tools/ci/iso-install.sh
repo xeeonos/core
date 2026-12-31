@@ -21,8 +21,9 @@ echo "::endgroup::"
 
 echo "::group::3. The installed system boots (with the boot menu the installer wrote)"
 tools/boot-test.sh \
-    --run "/bin/sh -c 'xctl status; xctl status --check; sed s,^,LOADER-, \$(bootctl -p)/loader/loader.conf'" \
+    --run "/bin/sh -c 'xctl status; xctl status --check; sed s,^,LOADER-, \$(bootctl -p)/loader/loader.conf; journalctl -b -o cat -u xeeonos-repart-announce.service | sed s,^,ANNOUNCE-,'" \
     --expect "LOADER-timeout menu-hidden" \
+    --expect "ANNOUNCE-Finished Announce the system disk again after repartitioning" \
     --expect "LOADER-editor no" \
     --expect "Version: +$VERSION[[:cntrl:]]*$" \
     --expect "check: sealed system OK" \
@@ -62,8 +63,9 @@ echo "::group::5. The ISO as a file on a USB stick (Ventoy): found and installed
 # Ventoy starts an ISO kept as a file on its stick: no device carries the
 # label XEEONOS. Here the live system starts from a network ISO with another
 # label (so nothing is found by label, and there is no network to download
-# from) and a USB stick (a FAT32 partition, as mtools can write it without root) holds
-# the full ISO in a folder: the installer opens it and installs offline.
+# from). A USB stick (a FAT32 partition, as mtools can write it without
+# root) holds the full ISO in a folder: /live/init finds it there and reads
+# the live system from it, and the installer installs offline from it.
 ISO_LABEL=XEEONOS_OTHER tools/mkiso.sh "build/live/xeeonos_$VERSION.efi" out/other-label.iso
 iso_kib=$(( ($(stat -c %s "out/xeeonos-$VERSION.iso") + 1023) / 1024 ))
 if (( iso_kib >= 4 * 1024 * 1024 )); then
@@ -81,8 +83,8 @@ mcopy -i out/ventoy.raw@@1M "out/xeeonos-$VERSION.iso" "::/ISO/xeeonos-$VERSION.
 tools/boot-test.sh \
     --disk out/target.raw \
     --usb-disk out/ventoy.raw \
-    --run "/bin/sh -c 'test -e /dev/disk/by-label/XEEONOS || echo NO-LABEL; /usr/bin/xctl install-system --disk /dev/vda --yes; sed s,^,MEDIUM-, /run/xeeonos-medium; tail -n 3 /run/xeeonos-install.log | sed s,^,LOG-,'" \
-    --expect "NO-LABEL" \
+    --run "/bin/sh -c '/usr/bin/xctl install-system --disk /dev/vda --yes; sed s,^,MEDIUM-, /run/xeeonos-medium; tail -n 3 /run/xeeonos-install.log | sed s,^,LOG-,'" \
+    --expect "xeeonos-live: medium: /ISO/xeeonos-$VERSION\.iso on /dev/sd[a-z]+1" \
     --expect "XeeonOS $(shown "$VERSION") is installed on /dev/vda" \
     --expect "MEDIUM-iso /dev/sd[a-z]+1 /dev/sd[a-z]+ ISO/xeeonos-$VERSION.iso" \
     out/other-label.iso out/serial-install-ventoy.log

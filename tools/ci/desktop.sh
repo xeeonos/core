@@ -46,7 +46,11 @@ if test -n "$user"; then
     pgrep -u "$user" -l -x gnome-shell | sed s,^,GREETER-,
     # Time for a screenshot of the login screen (its logo: 32 pixels high).
     echo SHOW-GREETER
-    sleep 40
+    sleep 35
+    # The password page (Enter on the user, a few letters typed, then
+    # Escape back to the list), pressed from outside.
+    echo SHOW-PASSWORD
+    sleep 30
 else
     diag gdm-greeter
 fi
@@ -71,7 +75,7 @@ pgrep -u test -l -x gnome-shell | sed s,^,DESKTOP-,
 pgrep -u test -x gnome-shell >/dev/null || diag test
 sleep 15
 uid=$(id -u test)
-# The XeeonOS look (docs/desktop.md): the four extensions are active, the
+# The XeeonOS look (docs/desktop.md): the five extensions are active, the
 # defaults are set, the colour files are in the home, the login screen theme
 # has the XeeonOS background; screenshots of the empty desktop and of a
 # maximized Ptyxis (bar solid, XeeonOS palette) for the log.
@@ -79,8 +83,14 @@ as_test() {
     runuser -u test -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
         XDG_RUNTIME_DIR="/run/user/$uid" "$@"
 }
+# No screen lock during the test: GNOME locks after 5 minutes without
+# input, and the steps below send none for longer than that (the lock
+# screen turns off the extensions that do not run on it, XeeonOS Shell
+# among them, and the later checks then fail).
+as_test gsettings set org.gnome.desktop.session idle-delay 0
+as_test gsettings set org.gnome.desktop.screensaver lock-enabled false
 for uuid in xeeonos-shell@xeeonos.github.io xeeonos-dock@xeeonos.github.io \
-    appindicatorsupport@rgcjonas.gmail.com \
+    desktop-icons@xeeonos.github.io appindicatorsupport@rgcjonas.gmail.com \
     dynamic-calendar-and-clocks-icons-reborn@thecalamityjoe87.github.com; do
     info=$(as_test env LC_ALL=C.UTF-8 LANGUAGE=C gnome-extensions info "$uuid" 2>&1)
     echo "$info" | sed s,^,EXTENSION-INFO-,
@@ -89,15 +99,28 @@ for uuid in xeeonos-shell@xeeonos.github.io xeeonos-dock@xeeonos.github.io \
 done
 as_test gsettings get org.gnome.desktop.interface accent-color | sed s,^,ACCENT-,
 as_test gsettings get org.gnome.desktop.background picture-uri-dark | sed s,^,WALLPAPER-,
-test -s /usr/share/backgrounds/xeeonos/xeeonos-x-dark.jxl && echo WALLPAPER-FILE-OK
+test -s /usr/share/backgrounds/xeeonos/xeeonos-hills-dark.jxl && test -s /usr/share/backgrounds/xeeonos/xeeonos-hills-light.jxl \
+    && echo WALLPAPER-FILE-OK
+as_test gsettings get org.gnome.desktop.sound theme-name | sed s,^,SOUND-THEME-,
+as_test gsettings get io.github.xeeonos.desktop login-sound | sed s,^,SOUND-login-,
+sounds_ok=1
+for file in /usr/share/gnome-shell/sounds/*; do
+    ours=/usr/share/sounds/duetto/stereo/$(basename "$file")
+    [[ -s $ours && $(sha256sum < "$file") == "$(sha256sum < "$ours")" ]] || { sounds_ok=0; echo "SOUND-FILE-not-ours-$file"; }
+done
+[[ $sounds_ok = 1 && -s /usr/share/sounds/duetto/stereo/bell-window-system.oga ]] && echo SOUND-FILES-duetto
 as_test gsettings get org.gnome.shell.extensions.xeeonos-dock show-trash | sed s,^,DOCK-trash-,
+as_test gsettings get org.gnome.shell.extensions.xeeonos-dock show-mounts | sed s,^,DOCK-drives-,
+as_test gsettings get org.gnome.shell.extensions.xeeonos-desktop-icons show-trash | sed s,^,ICONS-trash-,
 as_test gsettings get org.gnome.shell favorite-apps | sed s,^,FAVORITES-,
-test "$(sha256sum < /home/test/.config/gtk-4.0/xeeonos.css)" = "$(sha256sum < /usr/share/xeeonos/gtk-4.0/xeeonos.css)" &&
-    echo GTKCSS-copied
-grep -q '^@import url("xeeonos.css");' /home/test/.config/gtk-4.0/gtk.css && echo GTKCSS-imported
-test -s /home/test/.local/share/org.gnome.Ptyxis/palettes/xeeonos.palette && echo PALETTE-copied
+# Nothing of the look in the home (desktop/glass: from /usr): no copied
+# style sheets or palette; the GTK 3 setting is checked below.
+test -e /home/test/.config/gtk-4.0/xeeonos.css || test -e /home/test/.config/gtk-4.0/gtk.css ||
+    echo HOME-CLEAN-gtk4
+test -e /home/test/.local/share/org.gnome.Ptyxis/palettes/xeeonos.palette || echo HOME-CLEAN-palette
+test -s /usr/share/xeeonos/ptyxis/palettes.gresource && echo PALETTE-resource
 grep -Eq '^filesystems=(.*;)?xdg-config/gtk-4.0:ro;' /var/lib/flatpak/overrides/global && echo FLATPAK-override
-grep -aq xeeonos-x-dark-blur /usr/share/gnome-shell/gnome-shell-theme.gresource && echo GDM-THEME-xeeonos
+grep -aq xeeonos-login.png /usr/share/gnome-shell/gnome-shell-theme.gresource && echo GDM-THEME-xeeonos
 test -x /usr/bin/ptyxis && echo TERMINAL-ptyxis
 # For the log: what the shell said about the extensions, and the palette
 # folders Ptyxis knows (its palette key is not documented).
@@ -108,6 +131,31 @@ journalctl -b --no-pager -o short-monotonic | grep -E 'XeeonOS Shell|gnome-shell
 as_test gsettings list-keys org.gnome.Ptyxis.Profile | tr '\n' ' ' | sed s,^,PTYXIS-KEYS-,; echo
 as_test gsettings get org.gnome.Ptyxis.Profile:/org/gnome/Ptyxis/Profiles/ci/ palette | sed s,^,PTYXIS-PALETTE-,
 as_test gsettings get org.gnome.Ptyxis interface-style | sed s,^,PTYXIS-STYLE-,
+# XeeonOS Desktop Icons (desktop/desktop-icons): its program runs, without
+# WebKit (no desktop widgets); a few files on the desktop for the
+# screenshot; the labels follow the wallpaper (XeeonOS Shell); the switch
+# of Settings (show-icons) stops and starts the program.
+desktop_dir=$(as_test xdg-user-dir DESKTOP 2>/dev/null)
+[[ -n $desktop_dir && $desktop_dir != /home/test ]] || desktop_dir=/home/test/Desktop
+echo "ICONS-folder-$desktop_dir"
+as_test mkdir -p "$desktop_dir/Progetti"
+as_test sh -c "echo XeeonOS > '$desktop_dir/Note.txt'"
+as_test cp /usr/share/pixmaps/xeeonos-logo-light.svg "$desktop_dir/Logo.svg" 2>/dev/null || true
+icons_pid() { pgrep -u test -f 'desktop-icons@xeeonos.github.io/app/adw-ding.js' | head -1; }
+sleep 10
+pid=$(icons_pid)
+if [[ -n $pid ]]; then
+    echo ICONS-running
+    grep -q -i webkit "/proc/$pid/maps" && echo ICONS-webkit-loaded || echo ICONS-no-webkit
+    grep VmRSS "/proc/$pid/status" | tr -s ' \t' ' ' | sed s,^,ICONS-memory-,
+fi
+as_test gsettings set org.gnome.shell.extensions.xeeonos-desktop-icons show-icons false
+sleep 10
+[[ -z $(icons_pid) ]] && echo ICONS-off-stopped
+as_test gsettings set org.gnome.shell.extensions.xeeonos-desktop-icons show-icons true
+sleep 15
+[[ -n $(icons_pid) ]] && echo ICONS-on-running
+as_test gsettings get org.gnome.shell.extensions.xeeonos-desktop-icons dark-text-in-labels | sed s,^,ICONS-dark-labels-,
 echo SHOW-DESKTOP
 sleep 30
 session_vars=$(runuser -u test -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user show-environment \
@@ -115,6 +163,16 @@ session_vars=$(runuser -u test -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl
 # (GIO_EXTRA_MODULES: the glass module, as in apps that GNOME starts.)
 # Settings refuses to start outside GNOME, and the user manager does not carry this.
 session_vars="$session_vars XDG_CURRENT_DESKTOP=GNOME"
+# A window that does not touch the bar, opened on the empty desktop: the
+# bar stays clear the whole time (on 26.12 testing it went black for a
+# moment, while the new window waited for its first picture).
+solid() { journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS Shell: top bar solid'; }
+before=$(solid)
+runuser -u test -- env $session_vars gnome-control-center system >/tmp/settings-flash.log 2>&1 &
+sleep 25
+test "$(solid)" = "$before" && echo FLASH-bar-stayed-clear
+pkill -u test -x gnome-control-c || true
+sleep 5
 runuser -u test -- env $session_vars ptyxis --maximize -- sh -c 'xctl status; sleep 400' >/tmp/ptyxis.log 2>&1 &
 sleep 20
 echo SHOW-WINDOW
@@ -124,6 +182,39 @@ sleep 30
 geom() {
     journalctl -b --no-pager -o cat _UID="$uid" | grep 'XeeonOS Shell: menu at ' | grep -- "$2" \
         | tail -1 | sed "s,^.*menu at ,GEOM-$1 ,"
+}
+# Settings (a sidebar: glass behind it) over the maximized terminal (dark,
+# where glass that spills out of the window's corners shows), for the
+# corners of the window glass at every scale (Ivan's 4K at 150% showed the
+# glass past the rounded top-left corner). GLASSWIN- lines: the glass
+# module marked the window (GNOME's own blur behind its sidebar).
+glass_window() { # <name>
+    # A red wallpaper (so the glass, the blurred wallpaper, is red) and the
+    # dark style; behind Settings a maximized terminal window of its own
+    # (dark), which closes by itself when its command ends, after the shot
+    # (Ptyxis stays running without windows). Red outside the window's
+    # rounded corners = glass that spills out.
+    printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#ff0000"/></svg>' \
+        > /tmp/xeeonos-red.svg
+    chmod 644 /tmp/xeeonos-red.svg
+    local wall wall_dark
+    wall=$(as_test gsettings get org.gnome.desktop.background picture-uri)
+    wall_dark=$(as_test gsettings get org.gnome.desktop.background picture-uri-dark)
+    as_test gsettings set org.gnome.desktop.background picture-uri file:///tmp/xeeonos-red.svg
+    as_test gsettings set org.gnome.desktop.background picture-uri-dark file:///tmp/xeeonos-red.svg
+    as_test gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+    runuser -u test -- env $session_vars ptyxis --new-window --maximize -- sleep 90 >>/tmp/ptyxis.log 2>&1 &
+    sleep 15
+    runuser -u test -- env $session_vars gnome-control-center system >>/tmp/settings-glass.log 2>&1 &
+    sleep 25
+    echo "SHOW-GLASSWIN-$1"
+    sleep 25
+    journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS glass: a window of org.gnome.Settings has glass' | sed "s,^,GLASSWIN-$1-marked ,"
+    pkill -u test -x gnome-control-c || true
+    as_test gsettings set org.gnome.desktop.background picture-uri "$wall"
+    as_test gsettings set org.gnome.desktop.background picture-uri-dark "$wall_dark"
+    as_test gsettings set org.gnome.desktop.interface color-scheme default
+    sleep 5
 }
 # Two notifications of one app: GNOME stacks them, one behind the other,
 # in the calendar's list (the one behind showed through on 26.12 testing).
@@ -147,6 +238,52 @@ geom qs-window quick-settings
 echo SHOW-CAL-window
 sleep 35
 geom cal-window datemenu
+glass_window 100
+# The calendar opened while a banner is up and another app keeps updating
+# its own (Ivan on 26.12 testing: a mail banner on the screen, Sharing
+# receiving three files behind it, a click on the clock and the session
+# restarted). The menu glass laid the stage out inside the calendar's
+# repaint and St freed the buffer it was drawing into (SIGSEGV in
+# cogl_buffer_unmap). The calendar is opened and closed a few times while
+# the second notification changes every 0.3 s (urgent, with a progress
+# value, as Sharing does); the same shell must still be running.
+calnotify_pid=$(pgrep -u test -x gnome-shell | head -n 1)
+# (Closed afterwards: the later calendar pictures keep their two.)
+closenote() {
+    as_test gdbus call --session --dest org.freedesktop.Notifications \
+        --object-path /org/freedesktop/Notifications \
+        --method org.freedesktop.Notifications.CloseNotification "$1" >/dev/null 2>&1 || true
+}
+banner_id=$(as_test gdbus call --session --dest org.freedesktop.Notifications \
+    --object-path /org/freedesktop/Notifications \
+    --method org.freedesktop.Notifications.Notify \
+    "'XeeonOS CI'" 0 "''" "'Mail banner'" "'Stays up while the user is idle'" "@as []" \
+    "{'desktop-entry': <'org.gnome.Settings'>}" -- -1 2>/dev/null | sed -n 's/^(uint32 \([0-9]*\),)$/\1/p')
+(
+    id=0
+    for i in $(seq 1 120); do
+        id=$(as_test gdbus call --session --dest org.freedesktop.Notifications \
+            --object-path /org/freedesktop/Notifications \
+            --method org.freedesktop.Notifications.Notify \
+            "'XeeonOS CI'" "$id" "'emblem-shared-symbolic'" "'Receiving from phone'" "'File 1 of 3, $((i % 100))%'" \
+            "@as []" "{'desktop-entry': <'org.gnome.Settings'>, 'urgency': <byte 2>, 'value': <int32 $((i % 100))>}" -- -1 2>/dev/null \
+            | sed -n 's/^(uint32 \([0-9]*\),)$/\1/p')
+        id=${id:-0}
+        sleep 0.3
+    done
+    echo "$id" >/tmp/calnotify-id
+) &
+calnotify_loop=$!
+sleep 3
+echo SHOW-CALNOTIFY
+sleep 30
+wait "$calnotify_loop" 2>/dev/null || true
+closenote "${banner_id:-0}"
+closenote "$(cat /tmp/calnotify-id 2>/dev/null || echo 0)"
+test -n "$calnotify_pid" && test "$(pgrep -u test -x gnome-shell | head -n 1)" = "$calnotify_pid" &&
+    echo CALNOTIFY-shell-alive
+journalctl -b --no-pager -o cat _UID="$uid" --since=-1min | grep -E 'Bail out|SIGSEGV|dumped core' \
+    | tail -5 | cut -c1-300 | sed s,^,CALNOTIFY-LOG-,
 # Switching workspace (to the empty one and back): the bar's veil slides
 # with its workspace (journal line checked below).
 echo SHOW-SWITCH
@@ -154,6 +291,21 @@ sleep 20
 # One glass per dock, created once (PR #96 stacked ~200 over the dock):
 # counted before the scale changes below, which make the docks again.
 glasses=$(journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS Shell: dock glass on')
+# A user from before XeeonOS Desktop Icons (their own list of extensions,
+# without it): at the next login it is turned on once, and stays off when
+# the user turns it off (/usr/lib/xeeonos/default-extensions, run by
+# xeeonos-desktop-files.service). Tried on a copy of the state, then put back.
+# (After the glasses are counted: changing the list makes the dock again.)
+defext_saved=$(as_test gsettings get org.gnome.shell enabled-extensions)
+as_test gsettings set org.gnome.shell enabled-extensions "['xeeonos-shell@xeeonos.github.io', 'xeeonos-dock@xeeonos.github.io']"
+as_test mv /home/test/.local/state/xeeonos/default-extensions /tmp/defext-state 2>/dev/null
+as_test /usr/lib/xeeonos/default-extensions | sed s,^,DEFEXT-,
+as_test gsettings get org.gnome.shell enabled-extensions | grep -q "desktop-icons@xeeonos.github.io" && echo DEFEXT-old-user-on
+as_test gsettings set org.gnome.shell enabled-extensions "['xeeonos-shell@xeeonos.github.io', 'xeeonos-dock@xeeonos.github.io']"
+as_test /usr/lib/xeeonos/default-extensions
+as_test gsettings get org.gnome.shell enabled-extensions | grep -q "desktop-icons@xeeonos.github.io" || echo DEFEXT-turned-off-stays-off
+as_test gsettings set org.gnome.shell enabled-extensions "$defext_saved"
+sleep 10
 # The same at 125% (Ivan's ThinkPad: fractional scale, where the quick
 # settings were see-through).
 gdctl() { runuser -u test -- env $session_vars gdctl "$@"; }
@@ -187,6 +339,10 @@ scale() { # <scale>
     sleep 15
     gdctl show 2>&1 | grep -i scale | sed s,^,SCALE-,
 }
+# Settings fits unmaximized at 125% only on the larger mode (1536x960
+# logical pixels; at 200% it never does: it opens maximized, square).
+scale 1.25
+glass_window 125
 scale 1.5
 echo SHOW-QS-window150
 sleep 45
@@ -194,6 +350,7 @@ geom qs-window150 quick-settings
 echo SHOW-CAL-window150
 sleep 45
 geom cal-window150 datemenu
+glass_window 150
 scale 2
 echo SHOW-QS-window200
 sleep 45
@@ -201,6 +358,13 @@ geom qs-window200 quick-settings
 echo SHOW-CAL-window200
 sleep 45
 geom cal-window200 datemenu
+# From 125% back to 100% with the dock hidden behind a maximized window,
+# then the window closed: the dock, made again for the new scale, slides
+# in with its glass in step (DOCKSTEP- lines below; on #132 the dock was
+# drawn 80 px high over a 64 px glass for one frame).
+scale 1.25
+runuser -u test -- env $session_vars ptyxis --new-window --maximize -- sleep 40 >>/tmp/ptyxis.log 2>&1 &
+sleep 15
 gdctl set --logical-monitor --primary --monitor "$connector" --scale 1 2>&1 | sed s,^,SCALE-,
 sleep 10
 gdctl show 2>&1 | grep -iE 'scale|current' | sed s,^,SCALE-back-,
@@ -242,9 +406,63 @@ settings_page() { # <args>: hands itself to the running window and ends
     echo "SETTINGS-page-$1-exit-$?"
     sleep 10
 }
+# The Overview (first page): the same update with Restart Now, the state
+# of the system in the words of the pages.
+settings_page overview
+echo SHOW-SETTINGS-overview
+sleep 25
 settings_page system xeeonos-extensions
 echo SHOW-SETTINGS-extensions
 sleep 25
+settings_page desktop-icons
+echo SHOW-SETTINGS-desktop
+sleep 25
+settings_page multitasking
+echo SHOW-SETTINGS-multitasking
+sleep 25
+settings_page sound
+echo SHOW-SETTINGS-sound
+sleep 25
+# The default terminal (docs/desktop.md): Apps > Default Apps with the
+# Terminal row (Ptyxis, the only one installed); xdg-terminal-exec picks
+# Ptyxis for the session.
+settings_page applications default-apps
+echo SHOW-SETTINGS-default-apps
+sleep 25
+runuser -u test -- env $session_vars xdg-terminal-exec --print-id 2>&1 | sed s,^,TERMINAL-default-,
+test -s /usr/share/locale/it/LC_MESSAGES/xeeonos-settings.mo &&
+    grep -q 'Apri nel terminale' /usr/share/locale/it/LC_MESSAGES/xeeonos-settings.mo && echo TERMINAL-IT-translated
+as_test gsettings get io.github.xeeonos.desktop workspace-popup | sed s,^,WSPOPUP-default-,
+# Privacy & Security: Disk Encryption, Firewall and the Browsers group with
+# the switch for the browser connectors (extension flatpak), on.
+settings_page privacy
+echo SHOW-SETTINGS-privacy
+sleep 25
+# Firewall: the SSH server on (22, no close button), the port of Sharing
+# (53317, no close button), one port opened by hand (8080, close button),
+# and what the extensions printing and scanner open (local network only,
+# no close button). Put back as it was afterwards.
+xctl ssh-server on >/dev/null
+xctl firewall allow 53317/tcp >/dev/null; xctl firewall allow 53317/udp >/dev/null
+xctl firewall allow 8080/tcp >/dev/null
+settings_page privacy xeeonos-firewall
+echo SHOW-SETTINGS-firewall
+sleep 25
+xctl ssh-server off >/dev/null
+for p in 53317/tcp 53317/udp 8080/tcp; do xctl firewall deny $p >/dev/null; done
+# The proxy behind it, on the session bus of the user (started on demand):
+# a helper registered for Chromium only is not found (it looks only in the
+# Firefox folders of the home), the same one registered for Firefox is.
+as_test mkdir -p /home/test/.mozilla/native-messaging-hosts /home/test/.config/chromium/NativeMessagingHosts
+printf '{"name": "org.xeeonos.ci", "description": "CI", "path": "/bin/cat", "type": "stdio", "allowed_extensions": ["ci@xeeonos.org"]}' \
+    | as_test tee /home/test/.config/chromium/NativeMessagingHosts/org.xeeonos.ci.json >/dev/null
+nmp() {
+    as_test gdbus call --session --dest org.freedesktop.NativeMessagingProxy --object-path /org/freedesktop/nativemessagingproxy \
+        --method org.freedesktop.NativeMessagingProxy.GetManifest "$@" 2>&1
+}
+nmp org.xeeonos.ci chromium {} | sed s,^,NMP-chromium-,
+as_test cp /home/test/.config/chromium/NativeMessagingHosts/org.xeeonos.ci.json /home/test/.mozilla/native-messaging-hosts/
+nmp org.xeeonos.ci mozilla {} | sed s,^,NMP-mozilla-,
 settings_page dock
 echo SHOW-SETTINGS-dock
 sleep 25
@@ -254,13 +472,9 @@ echo SHOW-SETTINGS-nodock
 sleep 25
 as_test gnome-extensions enable xeeonos-dock@xeeonos.github.io
 sleep 10
-# Glass Effect (docs/desktop.md): Settings shows a sidebar, so the glass
-# module in it recorded it (seen/) and XeeonOS Shell draws the blurred
-# wallpaper behind its window (journal, LOOK- lines); its Glass Effect page
-# lists it. High Contrast turns every part off (glass.conf for the apps,
+# Glass Effect (docs/desktop.md): its page in Settings. High Contrast turns every part off (glass.conf for the apps,
 # the Shell's "glass on: none"), and off again brings them back.
 glassdir=/home/test/.config/xeeonos/glass
-ls "$glassdir/seen" 2>/dev/null | sed s,^,GLASS-SEEN-,
 sed s,^,GLASS-CONF-, "$glassdir/glass.conf"
 settings_page background xeeonos-glass
 echo SHOW-SETTINGS-glass
@@ -271,6 +485,14 @@ grep '^Sidebars=' "$glassdir/glass.conf" | sed s,^,GLASS-HC-on-,
 as_test gsettings set org.gnome.desktop.a11y.interface high-contrast false
 sleep 5
 grep '^Sidebars=' "$glassdir/glass.conf" | sed s,^,GLASS-HC-off-,
+# For the log: what GNOME Shell and the extensions did around High Contrast
+# (state of XeeonOS Shell, shell processes, the journal of the last minutes).
+for uuid in xeeonos-shell@xeeonos.github.io desktop-icons@xeeonos.github.io; do
+    as_test env LC_ALL=C.UTF-8 LANGUAGE=C gnome-extensions info "$uuid" | sed -n "s/^ *State: */HCDIAG-$uuid-/p"
+done
+pgrep -u test -l -x gnome-shell | sed s,^,HCDIAG-shell-,
+journalctl -b --no-pager -o short-monotonic --since=-4min | grep -E 'gnome-shell|XeeonOS|JS |adw-ding|DesktopIcons|systemd-coredump' \
+    | tail -80 | cut -c1-300 | sed s,^,HCDIAG-,
 # Flatpak apps load the same module (global override, a copy in /var).
 if test -x /usr/bin/flatpak; then
     flatpak override --system --show | grep -E '^GIO_EXTRA_MODULES=|xeeonos' | sed s,^,GLASS-FLATPAK-,
@@ -281,12 +503,10 @@ sed s,^,SETTINGS-LOG-, /tmp/settings.log | head -20
 pkill -u test -x gnome-control-c || true
 rm -f /var/lib/xeeonos/update-installed
 sleep 5
-# A window opened again, now that Settings is already known (seen/):
-# glass behind it at once, without turning the glass off and on (a new
-# window has no application id yet when GNOME creates it; on a real
-# login every app is already known, and its windows got no glass).
+# A window opened again: the glass module marks it at once (GNOME's own
+# blur behind its sidebar), without turning the glass off and on.
 behind() {
-    journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS Shell: window glass behind org.gnome.Settings'
+    journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS glass: a window of org.gnome.Settings has glass'
 }
 before=$(behind)
 runuser -u test -- env $session_vars gnome-control-center >>/tmp/settings.log 2>&1 &
@@ -294,10 +514,142 @@ sleep 15
 test "$(behind)" -gt "$before" && echo GLASS-REOPEN-glass
 pkill -u test -x gnome-control-c || true
 sleep 5
+# Files opened on its Trash and closed, with the glass on (26.12
+# testing.481 crashed the whole session there): Files stays running after
+# its last window, its glass module writes "none" for the sidebar, and
+# XeeonOS Shell read it again for the window still on the screen for its
+# close animation, which has no monitor any more (mutter aborts on its work
+# area). The same shell must still be running afterwards.
+shell_pid=$(pgrep -u test -x gnome-shell | head -n 1)
+# Started as a service first, as GNOME does (D-Bus activation): only then
+# does Files outlive its window (started directly, it quit with it, and its
+# module never wrote "none").
+runuser -u test -- env $session_vars nautilus --gapplication-service >/tmp/nautilus.log 2>&1 &
+sleep 10
+runuser -u test -- env $session_vars nautilus --new-window trash:/// >>/tmp/nautilus.log 2>&1 &
+sleep 25
+journalctl -b --no-pager -o cat _UID="$uid" | grep -q 'XeeonOS glass: a window of org.gnome.Nautilus has glass' &&
+    echo TRASH-glass
+# "Open in Terminal" (desktop/files-terminal): Files loaded the extension.
+files_pid=$(pgrep -u test -x nautilus | head -n 1)
+test -n "$files_pid" && grep -q libxeeonos-files-terminal.so "/proc/$files_pid/maps" && echo FILES-TERMINAL-loaded
+# Ctrl+W: closes the only tab, and so the window, not the application.
+as_test gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window/1 \
+    --method org.gtk.Actions.Activate close-current-view '[]' '{}' 2>&1 | sed s,^,TRASH-close-,
+sleep 15
+# (For the log only: as a service Files quits by itself after ~10 s
+# without windows.)
+pgrep -u test -x nautilus >/dev/null && echo TRASH-files-still-running
+test -n "$shell_pid" && test "$(pgrep -u test -x gnome-shell | head -n 1)" = "$shell_pid" && echo TRASH-shell-alive
+journalctl -b --no-pager -o cat _UID="$uid" | grep -q 'Bail out!' || echo TRASH-no-abort
+journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'Bail out|assertion' \
+    | tail -10 | cut -c1-300 | sed s,^,TRASH-LOG-,
+sed s,^,TRASH-NAUTILUS-, /tmp/nautilus.log | head -10
+pkill -u test -x nautilus || true
+sleep 5
+# The right-click menu of an empty folder background in Files, for the eye:
+# "Open in Terminal" above Properties (Shift+F10 opens it).
+runuser -u test -- env $session_vars nautilus --new-window ~test >/tmp/nautilus-menu.log 2>&1 &
+sleep 20
+echo SHOW-FILES-open
+sleep 8
+echo SHOW-FILES-menu
+sleep 15
+pkill -u test -x nautilus || true
+sleep 5
+# GTK 3 applications (desktop/gtk3): the theme follows the accent colour and
+# dark mode inside each application (the glass module, from the settings
+# portal) while the user's setting stays as it is, GTK 3 finds the theme and
+# its colours, a theme of the user's stays; Disks (GTK 3) in both modes, for
+# the eye. GTK 4 (libadwaita): the XeeonOS colours from /usr, light and
+# dark, and the user's gtk.css over them.
+gtk3() { # <name>: the setting, and the theme and colours that GTK 3 uses
+    as_test gsettings get org.gnome.desktop.interface gtk-theme | sed "s,^,GTK3-$1-,"
+    runuser -u test -- env $session_vars gjs -c 'imports.gi.versions.Gtk = "3.0";
+        const {Gtk, GLib} = imports.gi;
+        Gtk.init(null);
+        const window = new Gtk.Window();
+        GLib.timeout_add(0, 3000, () => {
+            const style = window.get_style_context();
+            print([Gtk.Settings.get_default().gtk_theme_name,
+                ...["window_bg_color", "accent_bg_color"].map(n => style.lookup_color(n)[1].to_string())].join(" "));
+            Gtk.main_quit();
+            return false;
+        });
+        Gtk.main();' \
+        2>/tmp/gtk3.log | sed "s,^,GTK3-$1-colours ,"
+    sed "s,^,GTK3-LOG-," /tmp/gtk3.log | tail -5
+}
+gtk4() { # <name>: the text colour of a libadwaita window (JavaScript: GTK loaded after GIO)
+    runuser -u test -- env $session_vars gjs -c 'imports.gi.versions.Gtk = "4.0";
+        const {Gtk, Adw, GLib} = imports.gi;
+        Gtk.init();
+        Adw.init();
+        const label = new Gtk.Label({label: "XeeonOS"});
+        const window = new Adw.Window({content: label});
+        window.present();
+        const loop = new GLib.MainLoop(null, false);
+        GLib.timeout_add(0, 3000, () => {
+            print(label.get_color().to_string());
+            loop.quit();
+            return false;
+        });
+        loop.run();' \
+        2>/tmp/gtk4.log | sed "s,^,GTK4-$1-,"
+    sed "s,^,GTK4-LOG-," /tmp/gtk4.log | grep -v Duplicate | tail -5
+}
+gtk4 light
+gtk3 light
+runuser -u test -- env $session_vars gnome-disks >/tmp/disks.log 2>&1 &
+sleep 15
+echo SHOW-GTK3-light
+sleep 25
+as_test gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+as_test gsettings set org.gnome.desktop.interface accent-color teal
+sleep 5
+gtk3 dark
+gtk4 dark
+echo SHOW-GTK3-dark
+sleep 25
+pkill -u test -x gnome-disks || true
+as_test gsettings set org.gnome.desktop.interface gtk-theme Adwaita
+as_test gsettings reset org.gnome.desktop.interface color-scheme
+sleep 3
+gtk3 user
+as_test gsettings reset org.gnome.desktop.interface gtk-theme
+runuser -u test -- mkdir -p /home/test/.config/gtk-4.0
+echo ':root { --window-fg-color: rgb(255 0 0); }' | runuser -u test -- tee /home/test/.config/gtk-4.0/gtk.css >/dev/null
+gtk4 user
+rm /home/test/.config/gtk-4.0/gtk.css
+as_test gsettings reset org.gnome.desktop.interface accent-color
+sleep 3
+if test -x /usr/bin/flatpak; then
+    flatpak override --system --show | grep -E '^GTK_DATA_PREFIX=' | sed s,^,GTK3-FLATPAK-,
+    test -s /var/lib/xeeonos/gtk3/share/themes/XeeonOS-slate-dark/gtk-3.0/gtk.css && echo GTK3-FLATPAK-copied
+fi
+# Both default wallpapers ("Colline") are dark, so the top bar never turns
+# light with them: a pale wallpaper for a moment, in the light style, so
+# the light bar (light veil, dark text) is still exercised.
+printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#e8eef5"/></svg>' \
+    > /tmp/xeeonos-pale.svg
+chmod 644 /tmp/xeeonos-pale.svg
+pale_saved=$(as_test gsettings get org.gnome.desktop.background picture-uri)
+as_test gsettings set org.gnome.desktop.background picture-uri file:///tmp/xeeonos-pale.svg
+sleep 8
+echo SHOW-PALE-bar
+sleep 20
+as_test gsettings set org.gnome.desktop.background picture-uri "$pale_saved"
+sleep 5
 # What XeeonOS Shell did with the top bar and the dock meanwhile.
-journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'XeeonOS Shell: (top bar|dock glass|bar veil|look|menu|overview glass|no small|glass on|window glass)' \
+journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'XeeonOS Shell: (top bar|dock glass|bar veil|look|menu|overview glass|no small|glass on|window sidebars|dock live blur|icon labels|light sidebar blur)' \
     | uniq | sed s,^,LOOK-,
 echo "LOOK-GLASSES-$glasses"
+# The bar's black part and the dock slid with the workspaces (SHOW-SWITCH).
+journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'XeeonOS (Shell: bar strips|Dock: followed)' | head -5 | sed s,^,SWITCH-,
+# The bar changed and the dock went with the overview, opened and closed (SHOW- steps above).
+journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'XeeonOS (Shell: bar (clear|fades) with|Dock: followed the overview)' | head -6 | sed s,^,OVERVIEW-,
+# Any window that covers the dock keeps it hidden, not only the one in front.
+as_test gsettings get org.gnome.shell.extensions.xeeonos-dock intellihide-mode | sed s,^,DOCK-hides-for-,
 journalctl -b --no-pager -o cat _UID="$uid" | grep -E 'JS ERROR|JS WARNING|Gjs-WARNING|Exception' \
     | tail -30 | cut -c1-300 | sed s,^,JSERR-,
 as_test gsettings get org.gnome.desktop.interface font-name | sed s,^,FONT-,
@@ -328,6 +680,26 @@ for app in gnome-software simple-scan gnome-control-center; do
         sed "s,^,DIAG-$app: ," /tmp/$app.log | tail -20
     fi
 done
+# The app grid of the system (/usr, included extensions merged): only the
+# apps meant for people. Technical tools lose their icon
+# (tools/hide-apps.sh); an entry not in this list fails the test.
+runuser -u test -- env $(echo "$session_env" | grep -E \
+    '^(DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_DATA_DIRS)=') XDG_CURRENT_DESKTOP=GNOME \
+    gjs -c 'const {Gio} = imports.gi;
+for (const a of Gio.AppInfo.get_all())
+    if (a.should_show() && a.get_filename().startsWith("/usr/share/applications/"))
+        print(a.get_id());' 2>&1 | sort > /tmp/appgrid.txt
+sed s,^,APPGRID-, /tmp/appgrid.txt
+expected="org.gnome.DiskUtility.desktop org.gnome.Nautilus.desktop
+org.gnome.Ptyxis.desktop org.gnome.Settings.desktop org.gnome.Shell.Extensions.desktop
+org.gnome.SimpleScan.desktop org.gnome.Software.desktop"
+unexpected=$(grep -vxF -f <(tr ' ' '\n' <<< "$expected") /tmp/appgrid.txt | tr '\n' ' ')
+echo "APPGRID-checked $(wc -l < /tmp/appgrid.txt) unexpected:${unexpected:-none}"
+# The system's fonts are cached in /usr (made in the build): the session
+# and its apps found no font folder to scan again, so nothing of the
+# system's fonts landed in the user's or the system's writable cache.
+echo "FONTCACHE-usr-$(ls /usr/lib/fontconfig/cache | wc -l)"
+echo "FONTCACHE-rebuilt-$(ls /var/cache/fontconfig "/home/test/.cache/fontconfig" 2>/dev/null | grep -c 'cache-')"
 # The dock's glass kept in step with the dock in every frame, also while
 # the dock grew and shrank for the windows of the applications above.
 echo "DOCKSTEP-out-$(journalctl -b --no-pager -o cat _UID="$uid" | grep -c 'XeeonOS Shell: dock glass out of step')"
@@ -396,6 +768,12 @@ echo "POLKIT-exit-$?"
 # (What polkit answered, for the log: pkcheck does not always print the
 # details, such as polkit.retains_authorization_after_challenge.)
 sed s,^,POLKIT-OUT-, /tmp/pkcheck.out
+# Restarting into Recovery: no password for an administrator at the
+# computer (Recovery asks for it itself); exit 0 = allowed at once.
+pkcheck --action-id org.freedesktop.systemd1.manage-units \
+    --process "$(pgrep -u test -x gnome-shell | head -n 1)" \
+    --detail unit xeeonos-restart-recovery.service --detail verb start > /tmp/pkcheck.out 2>&1
+echo "POLKIT-recovery-exit-$?"
 for unit in xeeonos-update xeeonos-update-extensions; do
     mkdir -p /run/systemd/system/$unit.service.d
 done
@@ -462,10 +840,13 @@ runuser -u test -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
 SCRIPT
 rm -f out/screen-*.ppm
 rc=0
-TIMEOUT=2700 tools/boot-test.sh \
+TIMEOUT=3000 tools/boot-test.sh \
     --setup out/setup.txt \
     --wait "SHOW-GREETER" 20 \
     --shot "SHOW-GREETER" out/screen-greeter.ppm \
+    --keys "SHOW-PASSWORD" "ret" --wait "SHOW-PASSWORD" 6 \
+    --keys "SHOW-PASSWORD" "x x x x x x x x" --wait "SHOW-PASSWORD" 2 \
+    --shot "SHOW-PASSWORD" out/screen-password.ppm --keys "SHOW-PASSWORD" "esc" \
     --wait "SHOW-DESKTOP" 20 \
     --shot "SHOW-DESKTOP" out/screen-desktop.ppm \
     --wait "SHOW-WINDOW" 15 \
@@ -474,16 +855,23 @@ TIMEOUT=2700 tools/boot-test.sh \
     --shot "SHOW-QS-window" out/screen-qs-window.ppm --keys "SHOW-QS-window" "esc" \
     --keys "SHOW-CAL-window" "meta_l-v" --wait "SHOW-CAL-window" 8 \
     --shot "SHOW-CAL-window" out/screen-cal-window.ppm --keys "SHOW-CAL-window" "esc" \
+    --wait "SHOW-GLASSWIN-100" 12 --shot "SHOW-GLASSWIN-100" out/screen-glasswin-100.ppm \
+    --keys "SHOW-CALNOTIFY" "meta_l-v" --wait "SHOW-CALNOTIFY" 4 --keys "SHOW-CALNOTIFY" "esc" \
+    --wait "SHOW-CALNOTIFY" 2 --keys "SHOW-CALNOTIFY" "meta_l-v" --wait "SHOW-CALNOTIFY" 4 \
+    --keys "SHOW-CALNOTIFY" "esc" --wait "SHOW-CALNOTIFY" 2 --keys "SHOW-CALNOTIFY" "meta_l-v" \
+    --wait "SHOW-CALNOTIFY" 4 --shot "SHOW-CALNOTIFY" out/screen-calnotify.ppm --keys "SHOW-CALNOTIFY" "esc" \
     --keys "SHOW-SWITCH" "meta_l-pgdn" --wait "SHOW-SWITCH" 5 \
     --keys "SHOW-SWITCH" "meta_l-pgup" \
     --keys "SHOW-QS-window125" "meta_l-s" --wait "SHOW-QS-window125" 8 \
     --shot "SHOW-QS-window125" out/screen-qs-window125.ppm --keys "SHOW-QS-window125" "esc" \
     --keys "SHOW-CAL-window125" "meta_l-v" --wait "SHOW-CAL-window125" 8 \
     --shot "SHOW-CAL-window125" out/screen-cal-window125.ppm --keys "SHOW-CAL-window125" "esc" \
+    --wait "SHOW-GLASSWIN-125" 12 --shot "SHOW-GLASSWIN-125" out/screen-glasswin-125.ppm \
     --keys "SHOW-QS-window150" "meta_l-s" --wait "SHOW-QS-window150" 12 \
     --shot "SHOW-QS-window150" out/screen-qs-window150.ppm --keys "SHOW-QS-window150" "esc" \
     --keys "SHOW-CAL-window150" "meta_l-v" --wait "SHOW-CAL-window150" 12 \
     --shot "SHOW-CAL-window150" out/screen-cal-window150.ppm --keys "SHOW-CAL-window150" "esc" \
+    --wait "SHOW-GLASSWIN-150" 12 --shot "SHOW-GLASSWIN-150" out/screen-glasswin-150.ppm \
     --keys "SHOW-QS-window200" "meta_l-s" --wait "SHOW-QS-window200" 12 \
     --shot "SHOW-QS-window200" out/screen-qs-window200.ppm --keys "SHOW-QS-window200" "esc" \
     --keys "SHOW-CAL-window200" "meta_l-v" --wait "SHOW-CAL-window200" 12 \
@@ -508,14 +896,36 @@ TIMEOUT=2700 tools/boot-test.sh \
     --shot "SHOW-SEARCH-dark" out/screen-search-dark.ppm --keys "SHOW-SEARCH-dark" "esc esc esc" \
     --wait "SHOW-SETTINGS-updates" 12 \
     --shot "SHOW-SETTINGS-updates" out/screen-settings-updates.ppm \
+    --wait "SHOW-SETTINGS-overview" 12 \
+    --shot "SHOW-SETTINGS-overview" out/screen-settings-overview.ppm \
     --wait "SHOW-SETTINGS-extensions" 12 \
     --shot "SHOW-SETTINGS-extensions" out/screen-settings-extensions.ppm \
+    --wait "SHOW-SETTINGS-desktop" 12 \
+    --shot "SHOW-SETTINGS-desktop" out/screen-settings-desktop.ppm \
+    --wait "SHOW-SETTINGS-multitasking" 12 \
+    --shot "SHOW-SETTINGS-multitasking" out/screen-settings-multitasking.ppm \
+    --wait "SHOW-SETTINGS-sound" 12 \
+    --shot "SHOW-SETTINGS-sound" out/screen-settings-sound.ppm \
+    --wait "SHOW-SETTINGS-default-apps" 12 \
+    --shot "SHOW-SETTINGS-default-apps" out/screen-settings-default-apps.ppm \
+    --wait "SHOW-SETTINGS-privacy" 12 \
+    --shot "SHOW-SETTINGS-privacy" out/screen-settings-privacy.ppm \
+    --wait "SHOW-SETTINGS-firewall" 12 \
+    --shot "SHOW-SETTINGS-firewall" out/screen-settings-firewall.ppm \
     --wait "SHOW-SETTINGS-dock" 12 \
     --shot "SHOW-SETTINGS-dock" out/screen-settings-dock.ppm \
     --wait "SHOW-SETTINGS-nodock" 12 \
     --shot "SHOW-SETTINGS-nodock" out/screen-settings-nodock.ppm \
     --wait "SHOW-SETTINGS-glass" 12 \
     --shot "SHOW-SETTINGS-glass" out/screen-settings-glass.ppm \
+    --wait "SHOW-FILES-open" 12 --keys "SHOW-FILES-open" "shift-f10" \
+    --shot "SHOW-FILES-menu" out/screen-files-menu.ppm --keys "SHOW-FILES-menu" "esc" \
+    --wait "SHOW-GTK3-light" 12 \
+    --shot "SHOW-GTK3-light" out/screen-gtk3-light.ppm \
+    --wait "SHOW-GTK3-dark" 12 \
+    --shot "SHOW-GTK3-dark" out/screen-gtk3-dark.ppm \
+    --wait "SHOW-PALE-bar" 12 \
+    --shot "SHOW-PALE-bar" out/screen-pale-bar.ppm \
     --credential desktop-test=out/desktop-test.sh \
     --run "/bin/sh /run/credentials/@system/desktop-test" \
     --expect "GREETER-[0-9]+ gnome-shell" \
@@ -531,18 +941,44 @@ TIMEOUT=2700 tools/boot-test.sh \
     --expect "BUTTONS-'appmenu:minimize,maximize,close'" \
     --expect "ENV-GSETTINGS_SCHEMA_DIR=/run/xeeonos/gsettings" \
     --expect "ENV-GIO_EXTRA_MODULES=/usr/lib/xeeonos/gio-modules" \
-    --expect "GLASS-SEEN-org.gnome.Settings" \
     --expect "GLASS-CONF-Sidebars=true" \
     --expect "SETTINGS-page-background-exit-0" \
     --expect "GLASS-HC-on-Sidebars=false" \
     --expect "GLASS-HC-off-Sidebars=true" \
     --expect "GLASS-REOPEN-glass" \
+    --expect "TRASH-glass" \
+    --expect "TRASH-shell-alive" \
+    --expect "CALNOTIFY-shell-alive" \
+    --expect "TRASH-no-abort" \
+    --expect "FILES-TERMINAL-loaded" \
+    --expect "TERMINAL-default-org.gnome.Ptyxis.desktop" \
+    --expect "TERMINAL-IT-translated" \
+    --expect "SETTINGS-page-applications-exit-0" \
+    --expect "GTK3-light-'XeeonOS-slate'" \
+    --expect "GTK3-light-colours XeeonOS-slate rgb\(250,250,250\) rgb\(111,131,150\)" \
+    --expect "GTK3-dark-'XeeonOS-slate'" \
+    --expect "GTK3-dark-colours XeeonOS-teal-dark rgb\(30,30,33\) rgb\(33,144,164\)" \
+    --expect "GTK3-user-'Adwaita'" \
+    --expect "GTK3-user-colours Adwaita " \
+    --expect "GTK4-light-rgba\(24,24,27,0\.8\)" \
+    --expect "GTK4-dark-rgb\(250,250,250\)" \
+    --expect "GTK4-user-rgb\(255,0,0\)" \
+    --expect "GTK3-FLATPAK-GTK_DATA_PREFIX=/var/lib/xeeonos/gtk3" \
+    --expect "GTK3-FLATPAK-copied" \
+    --expect "WSPOPUP-default-false" \
+    --expect "NMP-chromium-.*Could not find native messaging host" \
+    --expect "NMP-mozilla-.*org.xeeonos.ci.*/bin/cat" \
     --expect "GLASS-FLATPAK-GIO_EXTRA_MODULES=/var/lib/xeeonos/gio-modules" \
     --expect "GLASS-FLATPAK-module-copied" \
     --expect "LOOK-XeeonOS Shell: glass on: top-bar dock menus overview sidebars" \
     --expect "LOOK-XeeonOS Shell: glass on: none" \
-    --expect "LOOK-XeeonOS Shell: window glass behind org.gnome.Settings" \
+    --expect "LOOK-XeeonOS Shell: window sidebars blurred by GNOME .radius 60." \
+    --expect "LOOK-XeeonOS Shell: dock live blur on" \
+    --expect "GLASSWIN-125-marked [1-9]" \
     --expect "APP-gnome-software-starts" \
+    --expect "APPGRID-checked [1-9][0-9]* unexpected:none" \
+    --expect "FONTCACHE-usr-[1-9]" \
+    --expect "FONTCACHE-rebuilt-0" \
     --expect "APP-simple-scan-starts" \
     --expect "APP-gnome-control-center-starts" \
     --expect "SETTINGS-icon-up-to-date" \
@@ -553,6 +989,7 @@ TIMEOUT=2700 tools/boot-test.sh \
     --expect "SETTINGS-old-app-gone" \
     --expect "SETTINGS-no-parental-controls" \
     --expect "SETTINGS-page-system-exit-0" \
+    --expect "SETTINGS-page-desktop-icons-exit-0" \
     --expect "SETTINGS-page-dock-exit-0" \
     --expect "NOTIFY-active" \
     --expect "NOTIFIED-extensions rocm newer build" \
@@ -562,6 +999,7 @@ TIMEOUT=2700 tools/boot-test.sh \
     --expect "EXTJSON-.*flatpak:Flatpak printing:Printing scanner:Scanner" \
     --expect "EXTUNIT-phase=failed" \
     --expect "POLKIT-exit-2" \
+    --expect "POLKIT-recovery-exit-0" \
     --expect "UPDSTATUS-phase=failed" \
     --expect "UPDSTATUS-detail=/nonexistent has no SHA256SUMS" \
     --expect "EXTSTATUS-phase=failed" \
@@ -580,16 +1018,30 @@ TIMEOUT=2700 tools/boot-test.sh \
     --expect "LOGOUT-true" \
     --expect "EXTENSION-xeeonos-shell@xeeonos.github.io-ACTIVE" \
     --expect "EXTENSION-xeeonos-dock@xeeonos.github.io-ACTIVE" \
+    --expect "EXTENSION-desktop-icons@xeeonos.github.io-ACTIVE" \
+    --expect "DEFEXT-Turned on desktop-icons@xeeonos.github.io" \
+    --expect "DEFEXT-old-user-on" \
+    --expect "DEFEXT-turned-off-stays-off" \
+    --expect "ICONS-running" \
+    --expect "ICONS-no-webkit" \
+    --expect "ICONS-off-stopped" \
+    --expect "ICONS-on-running" \
+    --expect "LOOK-XeeonOS Shell: icon labels (dark|light)" \
     --expect "EXTENSION-appindicatorsupport@rgcjonas.gmail.com-ACTIVE" \
     --expect "EXTENSION-dynamic-calendar-and-clocks-icons-reborn@thecalamityjoe87.github.com-ACTIVE" \
     --expect "ACCENT-'slate'" \
-    --expect "WALLPAPER-'file:///usr/share/backgrounds/xeeonos/xeeonos-x-dark.jxl'" \
+    --expect "WALLPAPER-'file:///usr/share/backgrounds/xeeonos/xeeonos-hills-dark.jxl'" \
     --expect "WALLPAPER-FILE-OK" \
-    --expect "DOCK-trash-false" \
+    --expect "SOUND-THEME-'duetto'" \
+    --expect "SOUND-login-false" \
+    --expect "SOUND-FILES-duetto" \
+    --expect "DOCK-trash-true" \
+    --expect "DOCK-drives-false" \
+    --expect "ICONS-trash-false" \
     --expect "FAVORITES-\['org.gnome.Nautilus.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Ptyxis.desktop'" \
-    --expect "GTKCSS-copied" \
-    --expect "GTKCSS-imported" \
-    --expect "PALETTE-copied" \
+    --expect "HOME-CLEAN-gtk4" \
+    --expect "HOME-CLEAN-palette" \
+    --expect "PALETTE-resource" \
     --expect "FLATPAK-override" \
     --expect "GDM-THEME-xeeonos" \
     --expect "FONT-'IBM Plex Sans 11'" \
@@ -601,6 +1053,12 @@ TIMEOUT=2700 tools/boot-test.sh \
     --expect "DOCKSTEP-sizes-([2-9]|[1-9][0-9])" \
     --expect "LOOK-XeeonOS Shell: top bar clear \(on light\)" \
     --expect "LOOK-XeeonOS Shell: top bar solid" \
+    --expect "FLASH-bar-stayed-clear" \
+    --expect "SWITCH-XeeonOS Shell: bar strips while switching workspace: 1" \
+    --expect "SWITCH-XeeonOS Dock: followed the workspaces \(0 1" \
+    --expect "OVERVIEW-XeeonOS Shell: bar clear with the overview" \
+    --expect "OVERVIEW-XeeonOS Dock: followed the overview" \
+    --expect "DOCK-hides-for-'ALL_WINDOWS'" \
     --expect "LOOK-XeeonOS Shell: top bar clear \(on dark\)" \
     --expect "LOOK-XeeonOS Shell: look light \(luminance 0\.[5-9]" \
     --expect "LOOK-XeeonOS Shell: look dark \(luminance 0\.[0-4]" \
@@ -608,6 +1066,7 @@ TIMEOUT=2700 tools/boot-test.sh \
     --expect "LOOK-XeeonOS Shell: menu live blur \(.*quick-settings" \
     --expect "LOOK-XeeonOS Shell: menu live blur \(.*datemenu-popover" \
     --expect "LOOK-XeeonOS Shell: bar veil while switching workspace" \
+    --expect "LOOK-XeeonOS Shell: light sidebar blur while workspaces slide, desktop icons left alone" \
     --expect "LOOK-XeeonOS Shell: overview glass on 1 monitors([^0-9]|$)" \
     --expect "FONT-JetBrainsMono-installed" \
     --expect "TERMINAL-ptyxis" \
@@ -616,10 +1075,12 @@ TIMEOUT=2700 tools/boot-test.sh \
     --expect "XeeonOS Shell: login overview done \(overview visible: false\)" \
     out/disk.raw out/serial-desktop.log || rc=$?
 # The screenshots in the log, also when something above failed.
-for shot in greeter desktop window qs-window cal-window qs-window125 cal-window125 \
+for shot in greeter password desktop window qs-window cal-window qs-window125 cal-window125 \
     qs-window150 cal-window150 qs-window200 cal-window200 \
     qs-light cal-light grid-light search-light qs-dark cal-dark grid-dark search-dark \
-    settings-updates settings-extensions settings-dock settings-nodock settings-glass; do
+    glasswin-100 glasswin-125 glasswin-150 \
+    settings-updates settings-overview settings-extensions settings-desktop settings-dock settings-multitasking settings-sound \
+    settings-default-apps settings-privacy settings-firewall settings-nodock settings-glass files-menu gtk3-light gtk3-dark; do
     if [[ -e out/screen-$shot.ppm ]]; then
         python3 tools/ci/check-screen.py "out/screen-$shot.ppm" show-full
     fi

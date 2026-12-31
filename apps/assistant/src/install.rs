@@ -59,7 +59,7 @@ pub fn start(ctx: &Rcx) {
     ctx.replace(&ui::busy_page(
         ctx,
         "loading",
-        &tr("Looking at the computer..."),
+        &tr("Checking the computer..."),
     ));
     let i = inst.clone();
     glib::spawn_future_local(async move {
@@ -116,7 +116,6 @@ fn default_keyboard(i: &RInst, language: &str) -> String {
 fn welcome(i: &RInst) -> adw::NavigationPage {
     let ctx = &i.ctx;
     let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    body.prepend(&logo());
     let group = ui::boxed_list();
     let locales = i.locales.borrow().clone();
     let langs: Vec<(String, String)> = locales["languages"]
@@ -166,13 +165,35 @@ fn welcome(i: &RInst) -> adw::NavigationPage {
     button.add_css_class("pill");
     body.append(&button);
 
-    let version = i.disks.borrow()["version"].as_str().map(String::from);
+    let version = i.disks.borrow()["version"].as_str().map(ui::version_name);
     let subtitle = match version {
-        Some(v) => tr("This program installs XeeonOS {version} on the computer. Choose the language and press Install.")
-            .replace("{version}", &v),
-        None => tr("This program installs XeeonOS on the computer. Choose the language and press Install."),
+        Some(v) => {
+            tr("Select your language and click Install to start installing XeeonOS {version}.")
+                .replace("{version}", &v)
+        }
+        None => tr("Select your language and click Install to start installing XeeonOS."),
     };
-    let page = ui::page(ctx, "welcome", None, &tr("Welcome"), &subtitle, &body, None);
+    // The logo first, then the welcome.
+    let heading = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    heading.set_margin_bottom(6);
+    heading.append(&logo());
+    heading.append(
+        &gtk::Label::builder()
+            .label(tr("Welcome"))
+            .css_classes(["title-1"])
+            .margin_top(18)
+            .build(),
+    );
+    heading.append(
+        &gtk::Label::builder()
+            .label(&subtitle)
+            .wrap(true)
+            .justify(gtk::Justification::Center)
+            .css_classes(["dim-label"])
+            .build(),
+    );
+    body.prepend(&heading);
+    let page = ui::page(ctx, "welcome", None, "", "", &body, None);
 
     let weak = Rc::downgrade(i);
     let langs2 = langs.clone();
@@ -221,10 +242,14 @@ pub fn logo() -> gtk::Widget {
         let p = gtk::Picture::for_filename(&file);
         p.set_can_shrink(true);
         p.set_content_fit(gtk::ContentFit::Contain);
-        p.set_height_request(64);
-        p.set_halign(gtk::Align::Center);
-        p.set_width_request(300);
-        p.upcast()
+        // The picture's own size is huge (an SVG): at most 280 pixels
+        // wide, its height follows.
+        adw::Clamp::builder()
+            .maximum_size(280)
+            .tightening_threshold(280)
+            .child(&p)
+            .build()
+            .upcast()
     } else {
         gtk::Label::builder()
             .label("XeeonOS")
@@ -241,7 +266,7 @@ fn after_welcome(i: &RInst) {
         i.ctx.push(&ui::busy_page(
             &i.ctx,
             "loading-disks",
-            &tr("Looking at the disks..."),
+            &tr("Checking the disks..."),
         ));
         let weak = Rc::downgrade(i);
         glib::timeout_add_local(std::time::Duration::from_millis(300), move || {
@@ -251,8 +276,17 @@ fn after_welcome(i: &RInst) {
             if !i.loaded.get() {
                 return glib::ControlFlow::Continue;
             }
-            i.ctx.nav.pop();
-            after_welcome(&i);
+            // Only if the person is still waiting there (not gone back).
+            let waiting = i
+                .ctx
+                .nav
+                .visible_page()
+                .and_then(|p| p.tag())
+                .is_some_and(|t| t == "loading-disks");
+            if waiting {
+                i.ctx.nav.pop();
+                after_welcome(&i);
+            }
             glib::ControlFlow::Break
         });
         return;
@@ -282,7 +316,7 @@ fn checks_page(i: &RInst, checks: &Value) -> adw::NavigationPage {
             .subtitle_lines(0)
             .build();
         let icon = match level {
-            "ok" => "emblem-ok-symbolic",
+            "ok" => "object-select-symbolic",
             "warning" => "dialog-warning-symbolic",
             _ => "dialog-error-symbolic",
         };
@@ -297,14 +331,14 @@ fn checks_page(i: &RInst, checks: &Value) -> adw::NavigationPage {
     }
     let (heading, subtitle, label) = if error {
         (
-            tr("XeeonOS cannot be installed here"),
-            tr("The problem below must be fixed first."),
+            tr("XeeonOS cannot be installed on this computer"),
+            tr("Fix the problem below before continuing."),
             None,
         )
     } else {
         (
             tr("Before installing"),
-            tr("XeeonOS can be installed, but read this first."),
+            tr("XeeonOS can be installed on this computer, but please read the notes below first."),
             Some(tr("Install Anyway")),
         )
     };
@@ -349,25 +383,29 @@ fn check_text(c: &Value) -> String {
         other => other.to_string(),
     };
     let text = match c["key"].as_str().unwrap_or("") {
-        "uefi-ok" => tr("The computer started in UEFI mode."),
+        "uefi-ok" => tr("The computer was started in UEFI mode."),
         "uefi-error" => tr(
-            "The computer started in legacy BIOS mode: XeeonOS needs UEFI. Turn on UEFI in the firmware settings (and turn off CSM or Legacy), then start the installation medium again.",
+            "The computer was started in legacy BIOS mode, but XeeonOS requires UEFI. Enable UEFI in the firmware settings (and disable CSM or Legacy mode), then start the computer from the installation medium again.",
         ),
-        "secureboot-on" => tr("On."),
+        "secureboot-on" => tr("Enabled."),
         "secureboot-setup" => tr(
-            "In setup mode: the keys of XeeonOS are enrolled at the first start, and Secure Boot turns on.",
+            "In setup mode. The XeeonOS keys will be enrolled at the first startup and Secure Boot will be enabled.",
         ),
-        "secureboot-off" => tr("Off. XeeonOS works without it; it can be turned on later."),
-        "memory-error" => tr("{gb} GB: XeeonOS needs at least 2 GB of memory."),
-        "memory-warning" => tr("{gb} GB: XeeonOS works, but 4 GB or more are recommended."),
+        "secureboot-off" => {
+            tr("Disabled. It is not required to install XeeonOS, and you can enable it later.")
+        }
+        "memory-error" => tr("{gb} GB. XeeonOS requires at least 2 GB of memory."),
+        "memory-warning" => tr("{gb} GB. XeeonOS will work, but 4 GB or more is recommended."),
         "memory-ok" => tr("{gb} GB."),
-        "disks-ok" => tr("Disks found: {n}; none reports problems."),
+        "disks-ok" => tr("Disks found: {n}. No problems reported."),
         "disks-warning" => tr(
-            "{disks}: reports that it is failing (SMART). Better not to install on it, and to copy its files somewhere safe.",
+            "{disks}: the disk reports that it is failing (SMART). Do not install XeeonOS on it, and back up its files as soon as possible.",
         ),
-        "power-mains" => tr("Charger connected (battery {level}%)."),
-        "power-ok" => tr("Battery {level}%."),
-        "power-warning" => tr("Battery {level}%: connect the charger before installing."),
+        "power-mains" => tr("Charger connected (battery at {level}%)."),
+        "power-ok" => tr("Battery at {level}%."),
+        "power-warning" => {
+            tr("Battery at {level}%. Connect the charger before you start the installation.")
+        }
         _ => return c["text"].as_str().unwrap_or("").to_string(),
     };
     ["gb", "n", "disks", "level"]
@@ -506,14 +544,14 @@ fn how_page(i: &RInst) -> adw::NavigationPage {
             "whole",
             "drive-harddisk-symbolic",
             tr("Erase a disk and install XeeonOS"),
-            tr("Everything on the chosen disk is erased."),
+            tr("All data on the selected disk will be erased."),
         ),
         (
             "free",
             "view-dual-symbolic",
             tr("Install next to another system"),
             tr(
-                "In the free space of a disk with Windows or another Linux. The other partitions are not touched.",
+                "Uses the free space on a disk with Windows or another Linux system. Existing partitions are left unchanged.",
             ),
         ),
         (
@@ -521,7 +559,7 @@ fn how_page(i: &RInst) -> adw::NavigationPage {
             "applications-engineering-symbolic",
             tr("Manual"),
             tr(
-                "Resize, delete and create partitions; choose the EFI partition and the space for XeeonOS.",
+                "Resize, delete and create partitions, then select the EFI partition and the space for XeeonOS.",
             ),
         ),
     ];
@@ -561,12 +599,12 @@ fn unfit(i: &RInst, d: &Value) -> Option<String> {
         .max()
         .unwrap_or(0);
     match i.how.borrow().as_str() {
-        "whole" if size < min => {
-            Some(tr("too small: XeeonOS needs at least {size}").replace("{size}", &ui::human(min)))
-        }
+        "whole" if size < min => Some(
+            tr("too small: XeeonOS requires at least {size}").replace("{size}", &ui::human(min)),
+        ),
         "free" if !d["gpt"].as_bool().unwrap_or(false) => Some(tr("no GPT partition table")),
         "free" if largest < min => Some(
-            tr("{free} free: XeeonOS needs {size}")
+            tr("{free} free: XeeonOS requires {size}")
                 .replace("{free}", &ui::human(largest))
                 .replace("{size}", &ui::human(min)),
         ),
@@ -617,7 +655,7 @@ fn disk_page(i: &RInst) -> adw::NavigationPage {
             subtitle = format!("{subtitle} · {w}");
         }
         if d["failing"].as_bool().unwrap_or(false) {
-            subtitle = format!("{subtitle} · {}", tr("reports that it is failing"));
+            subtitle = format!("{subtitle} · {}", tr("the disk reports that it is failing"));
         }
         let row = adw::ActionRow::builder()
             .title(glib::markup_escape_text(&model).as_str())
@@ -672,14 +710,14 @@ fn disk_page(i: &RInst) -> adw::NavigationPage {
     }
     let subtitle = match i.how.borrow().as_str() {
         "whole" => tr("Erase a disk and install XeeonOS"),
-        "free" => tr("XeeonOS goes into the free space of the disk"),
-        _ => tr("Then you choose what to do with its partitions"),
+        "free" => tr("XeeonOS will be installed in the free space of the disk"),
+        _ => tr("On the next screen you can choose what to do with its partitions"),
     };
     let page = ui::page(
         &i.ctx,
         "disk",
         Some((2, STEPS)),
-        &tr("Choose the Disk"),
+        &tr("Select a Disk"),
         &subtitle,
         &list,
         Some(&next),
@@ -719,16 +757,16 @@ fn encrypt_page(i: &RInst) -> adw::NavigationPage {
     let list = ui::boxed_list();
     let row = adw::SwitchRow::builder()
         .title(tr("Ask for a password at startup"))
-        .subtitle(tr("A stolen disk cannot be read without the password."))
+        .subtitle(tr(
+            "If the disk is lost or stolen, its data cannot be read without the password.",
+        ))
         .active(i.encrypt.get())
         .build();
     list.append(&row);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.append(&list);
     body.append(&ui::note(&tr(
-        "You choose the password at the first start, and get a recovery key to keep. \
-         Without a password the computer starts without asking for it.\n\n\
-         You can change it at any time, in the settings or in Recovery.",
+        "You will choose the password at the first startup and receive a recovery key to keep in a safe place. If this option is off, the computer starts without asking for a password.\n\nYou can change this at any time in Settings or in Recovery.",
     )));
     let next = ui::next_button(&tr("Next"));
     let page = ui::page(
@@ -736,7 +774,9 @@ fn encrypt_page(i: &RInst) -> adw::NavigationPage {
         "password",
         Some((3, STEPS)),
         &tr("Disk Password"),
-        &tr("The data on the disk is always encrypted."),
+        &tr(
+            "The disk is always encrypted. Without a password, it is unlocked automatically at startup.",
+        ),
         &body,
         Some(&next),
     );
@@ -752,14 +792,14 @@ fn encrypt_page(i: &RInst) -> adw::NavigationPage {
         i.ctx.push(&ui::busy_page(
             &i.ctx,
             "checking",
-            &tr("Checking the plan..."),
+            &tr("Checking the changes..."),
         ));
         glib::spawn_future_local(async move {
             let result = validate(&i).await;
             i.ctx.nav.pop();
             match result {
                 Ok(v) => i.ctx.push(&summary_page(&i, &v)),
-                Err(e) => ui::message(&i.ctx, &tr("The plan does not work"), &e),
+                Err(e) => ui::message(&i.ctx, &tr("These changes cannot be applied"), &e),
             }
         });
     });
@@ -830,7 +870,7 @@ fn summary_page(i: &RInst, v: &Value) -> adw::NavigationPage {
         facts.add(&row);
     };
     if let Some(v) = disks["version"].as_str() {
-        fact("XeeonOS", v);
+        fact("XeeonOS", &ui::version_name(v));
     }
     let model = disk["model"].as_str().unwrap_or("");
     fact(
@@ -855,7 +895,7 @@ fn summary_page(i: &RInst, v: &Value) -> adw::NavigationPage {
     body.append(&facts);
 
     let ops = adw::PreferencesGroup::builder()
-        .title(tr("What will be done"))
+        .title(tr("Summary of Changes"))
         .build();
     for (text, losing) in operations(v, &how, &name) {
         let row = adw::ActionRow::builder()
@@ -886,9 +926,9 @@ fn summary_page(i: &RInst, v: &Value) -> adw::NavigationPage {
             .title(if how == "whole" {
                 tr("Everything on {disk} will be erased.").replace("{disk}", &name)
             } else {
-                tr("The partitions to delete will be erased with everything on them.")
+                tr("The partitions marked for deletion will be erased, together with all their data.")
             })
-            .subtitle(tr("It cannot be undone."))
+            .subtitle(tr("This cannot be undone."))
             .build();
         warn.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
         let warn_list = ui::boxed_list();
@@ -941,6 +981,54 @@ fn phase_title(phase: &str) -> String {
     }
 }
 
+/// What xctl install-system is doing, for people: its status file says it
+/// in English (docs/translations.md), with the values filled in.
+fn detail_text(detail: &str) -> String {
+    let fill = |text: String, values: &[(&str, &str)]| {
+        values
+            .iter()
+            .fold(text, |t, (key, value)| t.replace(key, value))
+    };
+    let inside = |prefix: &str| {
+        detail
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.strip_suffix("..."))
+    };
+    match detail {
+        "Downloading XeeonOS (about 2 GB)..." => tr("Downloading XeeonOS (about 2 GB)..."),
+        "Writing the system..." => tr("Writing the system..."),
+        "Installing the boot loader..." => tr("Installing the boot loader..."),
+        "Deleting the partitions..." => tr("Deleting the partitions..."),
+        "Creating the partitions of XeeonOS..." => tr("Creating the partitions of XeeonOS..."),
+        _ => {
+            if let Some(version) = inside("Checking the files of XeeonOS ") {
+                fill(
+                    tr("Checking the files of XeeonOS {version}..."),
+                    &[("{version}", version)],
+                )
+            } else if let Some(disk) = inside("Creating the partitions on ") {
+                fill(
+                    tr("Creating the partitions on {disk}..."),
+                    &[("{disk}", disk)],
+                )
+            } else if let Some(name) = inside("Creating the partition ") {
+                fill(tr("Creating the partition {name}..."), &[("{name}", name)])
+            } else if let Some((name, count)) = inside("Resizing ")
+                .and_then(|rest| rest.strip_suffix(')'))
+                .and_then(|rest| rest.rsplit_once(" ("))
+                && let Some((i, n)) = count.split_once(" of ")
+            {
+                fill(
+                    tr("Resizing {name} ({i} of {n})..."),
+                    &[("{name}", name), ("{i}", i), ("{n}", n)],
+                )
+            } else {
+                detail.to_string()
+            }
+        }
+    }
+}
+
 fn installing(i: &RInst, plan: Value) {
     let download = i.disks.borrow()["download"].as_bool().unwrap_or(false);
     let mut phases = vec!["verify", "partitions", "write", "boot"];
@@ -974,7 +1062,7 @@ fn installing(i: &RInst, plan: Value) {
         "installing",
         None,
         &tr("Installing XeeonOS"),
-        &tr("Do not turn off the computer."),
+        &tr("Do not turn off the computer during the installation."),
         &body,
         None,
     );
@@ -998,16 +1086,23 @@ fn installing(i: &RInst, plan: Value) {
     .map(|s| s.to_string())
     .collect();
     let i = i.clone();
+    i.ctx.set_busy(true);
     glib::spawn_future_local(async move {
         let rows2 = rows.clone();
         let bar2 = bar.clone();
         let detail2 = detail.clone();
+        // Once the partitions are being written, the disk is changed.
+        let touched = Rc::new(Cell::new(false));
+        let t = touched.clone();
         let (ok, errors) = ui::run_following(&args, STATUS, move |s| {
+            if !matches!(s.phase.as_str(), "" | "download" | "verify") {
+                t.set(true);
+            }
             let current = rows2.iter().position(|r| r.0 == s.phase);
             for (n, (_, icon, percent)) in rows2.iter().enumerate() {
                 match current {
                     Some(c) if n < c => {
-                        icon.set_icon_name(Some("emblem-ok-symbolic"));
+                        icon.set_icon_name(Some("object-select-symbolic"));
                         icon.remove_css_class("dim-label");
                         percent.set_text("");
                     }
@@ -1021,12 +1116,17 @@ fn installing(i: &RInst, plan: Value) {
             }
             bar2.set_fraction(f64::from(s.overall.min(100)) / 100.0);
             bar2.set_text(Some(&format!("{}%", s.overall.min(100))));
-            detail2.set_text(&s.detail);
+            detail2.set_text(&detail_text(&s.detail));
         })
         .await;
+        i.ctx.set_busy(false);
         if ok {
+            i.ctx.closing.set(ui::Closing::Finished);
             i.ctx.replace(&done_page(&i));
         } else {
+            if touched.get() {
+                i.ctx.closing.set(ui::Closing::Broken);
+            }
             i.ctx.replace(&error_page(&i, &ui::xctl_error(&errors)));
         }
     });
@@ -1036,10 +1136,10 @@ fn done_page(i: &RInst) -> adw::NavigationPage {
     let restart = ui::next_button(&tr("Restart"));
     restart.set_halign(gtk::Align::Center);
     let status = adw::StatusPage::builder()
-        .icon_name("emblem-ok-symbolic")
-        .title(tr("XeeonOS is installed"))
+        .icon_name("object-select-symbolic")
+        .title(tr("Installation Complete"))
         .description(tr(
-            "Remove the installation medium and restart the computer.",
+            "XeeonOS has been installed. Remove the installation medium and restart the computer.",
         ))
         .child(&restart)
         .build();
@@ -1050,7 +1150,7 @@ fn done_page(i: &RInst) -> adw::NavigationPage {
     view.set_content(Some(&status));
     i.ctx.exit.set(ui::EXIT_DONE);
     adw::NavigationPage::builder()
-        .title(tr("XeeonOS is installed"))
+        .title(tr("Installation Complete"))
         .tag("done")
         .child(&view)
         .build()
@@ -1080,7 +1180,7 @@ pub fn error_page(i: &RInst, error: &str) -> adw::NavigationPage {
     buttons.append(&details);
     let status = adw::StatusPage::builder()
         .icon_name("dialog-error-symbolic")
-        .title(tr("The installation did not succeed"))
+        .title(tr("Installation Failed"))
         .description(glib::markup_escape_text(error).as_str())
         .child(&buttons)
         .build();
@@ -1090,7 +1190,8 @@ pub fn error_page(i: &RInst, error: &str) -> adw::NavigationPage {
     let weak = Rc::downgrade(i);
     retry.connect_clicked(move |_| {
         let Some(i) = weak.upgrade() else { return };
-        // Start again from the disks as they are now.
+        // Start again from the disks as they are now, with a new log.
+        crate::ui::LOG.with(|l| l.borrow_mut().clear());
         i.loaded.set(false);
         i.ctx.replace(&welcome(&i));
         let i2 = i.clone();
@@ -1107,7 +1208,7 @@ pub fn error_page(i: &RInst, error: &str) -> adw::NavigationPage {
         });
     });
     adw::NavigationPage::builder()
-        .title(tr("The installation did not succeed"))
+        .title(tr("Installation Failed"))
         .tag("error")
         .child(&view)
         .build()
@@ -1125,7 +1226,7 @@ pub async fn save_log() -> Result<String, String> {
     .await;
     let v: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
     let target = find_stick(&v)
-        .ok_or_else(|| tr("Plug in a USB stick (FAT, exFAT or NTFS) and try again."))?;
+        .ok_or_else(|| tr("Insert a USB drive formatted as FAT, exFAT or NTFS, then try again."))?;
     let dir = format!("{DIR}/usb");
     let _ = std::fs::create_dir_all(&dir);
     let (ok, _, e) = ui::run(&["mount", &target.0, &dir]).await;
@@ -1241,6 +1342,21 @@ fn tour(i: &RInst) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn details() {
+        // Without translations, the English texts come back as they are.
+        for d in [
+            "Writing the system...",
+            "Checking the files of XeeonOS 27.0...",
+            "Creating the partitions on /dev/vda...",
+            "Creating the partition Data...",
+            "Resizing Windows (1 of 2)...",
+            "Something else",
+        ] {
+            assert_eq!(detail_text(d), d);
+        }
+    }
 
     #[test]
     fn stick() {

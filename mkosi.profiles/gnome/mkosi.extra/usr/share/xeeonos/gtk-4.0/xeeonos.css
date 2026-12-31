@@ -1,10 +1,10 @@
 /* XeeonOS colours for libadwaita applications (docs/desktop.md).
  *
- * libadwaita reads ~/.config/gtk-4.0/gtk.css after its own style; that file
- * imports this one, which every login copies there from
- * /usr/share/xeeonos/gtk-4.0 (user unit xeeonos-desktop-files.service),
- * so a new XeeonOS brings new colours. Flatpak applications read the same
- * folder (global override xdg-config/gtk-4.0:ro), so they look the same.
+ * Loaded from here by the glass module (desktop/glass) in every GTK 4
+ * application, native or Flatpak (which read the copy in
+ * /var/lib/xeeonos/gtk-4.0), above libadwaita's style and below the
+ * application's own and the user's ~/.config/gtk-4.0/gtk.css, which win.
+ * Nothing is copied into the home: a new XeeonOS brings new colours.
  *
  * Only libadwaita's colour variables change: zinc greys like the XeeonOS
  * logo in place of Adwaita's neutral greys. The accent stays GNOME's own
@@ -56,31 +56,4 @@
     --popover-fg-color: #fafafa;
     --thumbnail-bg-color: #27272a;
   }
-}
-
-/* Glass (docs/desktop.md): a window with a sidebar next to its content,
- * marked `xeeonos-glass` by the glass module (desktop/glass) when Settings >
- * Appearance > Glass allows it, has a clear background; XeeonOS Shell draws
- * the blurred wallpaper behind it. The content stays opaque and the
- * sidebar is its own colour at 85% over the wallpaper. A sidebar inside a
- * sidebar, and the middle pane of three, keep libadwaita's own rules
- * (more specific than these). */
-window.xeeonos-glass.background {
-  background-color: transparent;
-}
-
-window.xeeonos-glass .content-pane {
-  background-color: var(--window-bg-color);
-}
-
-window.xeeonos-glass .sidebar-pane {
-  background-color: color-mix(in srgb, var(--sidebar-bg-color) 85%, transparent);
-}
-
-window.xeeonos-glass .sidebar-pane:backdrop {
-  background-color: color-mix(in srgb, var(--sidebar-backdrop-color) 85%, transparent);
-}
-
-window.xeeonos-glass .sidebar-pane .sidebar-pane {
-  background-color: transparent;
 }

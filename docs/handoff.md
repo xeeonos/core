@@ -116,13 +116,18 @@ write. Then in the organization: Settings → Secrets and variables → Actions
 
 ## Versions and channels
 
-Versions follow the month (`YY.MM`: 26.11, in January 27.1). Branch =
-channel (details in `docs/updates.md`):
+Stable versions are numbered major / minor / patch (details in
+`docs/updates.md`, "Version numbers"): **27** (the first of the year's
+line, technical name `27.0`, when the owner decides), **27.1, 27.2** (new
+features, in any month), **27.0.1, 27.1.1** (security and urgent fixes).
+The line stays 27 until the owner starts 28, also in the next year.
+Testing builds carry the number testing prepares (`27.1-2T3`). Branch =
+channel:
 
 | Branch | What | Versions |
 |---|---|---|
-| `testing` | what comes next: new features, new snapshots; every merge publishes | `26.12-testing.7` |
-| `stable` | fixed versions, from testing or backports | `26.12.1`, `26.12.2` |
+| `testing` | what comes next: new features, new snapshots; every merge publishes | `27.1-2T7` |
+| `stable` | fixed versions, from testing or backports | `27` (`27.0-1S25`), `27.0.1`, `27.1` |
 
 `testing` is where the work happens: new features and fixes go there with
 a pull request; if a fix is also needed on stable, a second pull request
@@ -133,12 +138,13 @@ and **every merge publishes**. The ordinary ones come from the calendar
 above; the rest (xctl fixes, made with Claude Code) is a pull request made
 for the purpose. Pull requests to stable run every test, plus the update
 from today's stable version. At the merge, the workflow **Publish stable**
-works out the number (`YY.MM.S`: S grows at every publication of the month,
-then starts again: 26.12.1, 26.12.2, 27.1.1), builds, runs every test again
+works out the number from the kind of the pull request merged (the end of
+its branch: `new-stable-<run>-major` or `-minor` from **Create new stable**,
+which asks for it; anything else is a patch), builds, runs every test again
 and, only if everything is green, publishes the signed version on the
-channel `stable` and creates the GitHub release `v26.12.2` with the ISO
-(marked "Latest"; it also creates the tag `v26.12.2`). Every merge on
-`testing` puts its ISO in a pre-release (`v26.12-testing.7`): only the
+channel `stable` and creates the GitHub release `v27.0.1-1S26` with the ISO
+(marked "Latest"; it also creates the tag `v27.0.1-1S26`). Every merge on
+`testing` puts its ISO in a pre-release (`v27.1-2T7`): only the
 newest stays. The releases carry the **network** ISO (only the live
 system, about 750 MB: it downloads XeeonOS from the channel while
 installing, Internet needed); the **full** ISO (2.6 GB, installs offline)

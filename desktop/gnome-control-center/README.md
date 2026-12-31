@@ -13,8 +13,12 @@ panels/xeeonos/       our pages, in C (GTK 4 + libadwaita), GPL-3.0-or-later
   xe-security.c         Privacy & Security > Disk Encryption, Firewall
   xe-maintenance.c      System > Snapshots, Disk Health, Startup & Recovery
   xe-glass.c            Appearance > Glass Effect (row and page)
+  xe-terminal.c         Apps > Default Apps > Terminal (xdg-terminal-exec)
   xe-hooks.c            what the patches call: rows in System, Privacy,
-                        Power (Hibernation), About, Secure Shell
+                        Power (Hibernation), About, Secure Shell,
+                        Multitasking (workspace indicator), Sound (login sound)
+  cc-desktop-icons-panel.c  the Desktop panel (XeeonOS Desktop Icons, desktop/desktop-icons)
+  cc-overview-panel.c   the Overview panel, the first page of Settings
   cc-dock-panel.c       the Dock panel (XeeonOS Dock, desktop/dock)
   icons/                our symbolic icons (/usr/share/xeeonos-settings/icons)
 patches/              small changes to GNOME's files, applied in order
@@ -25,6 +29,16 @@ patches/              small changes to GNOME's files, applied in order
   0005                  Secure Shell through xctl
   0006                  Appearance: the Glass Effect row
   0007                  opens a subpage also when its panel is already shown
+  0008                  registers the Overview, first in the sidebar, and
+                        opens Settings on it (not on the page used last)
+  0009                  Multitasking: the workspace indicator switch
+  0010                  a page opened from the Overview slides in over it;
+                        back (swipe, arrow, Alt+Left) returns to the Overview
+  0011                  Sound: the login sound switch
+  0012                  Sound > Alert Sound: only None and Duetto, in place
+                        of GNOME's four sounds
+  0013                  Apps > Default Apps: the Terminal row; `applications
+                        default-apps` on the command line opens that page
 po/                   our texts (domain xeeonos-settings), update.sh
 ```
 
@@ -58,3 +72,12 @@ need changes.
 `po/update.sh`, then translate the new entries of each `.po`
 ([docs/translations.md](../../docs/translations.md)). The titles and
 descriptions of the system extensions are listed in `po/extensions.txt`.
+
+## Credits
+
+GNOME Settings (gnome-control-center) is the work of the GNOME project and
+its contributors (<https://gitlab.gnome.org/GNOME/gnome-control-center>),
+GPL-2.0-or-later; the build recipe is Arch Linux's package. XeeonOS only
+adds its pages and the small patches above, under GPL-3.0-or-later (which
+the combined program is then distributed under). The copyright of GNOME's
+code stays its authors'.

@@ -3,7 +3,9 @@
 # its build code (tools/build-code.sh: <cycle><letter><count>) is newer than
 # the running one's, whatever its version name. After a
 # change of channel the newer build can have a version that sorts lower
-# (stable 26.12.7 -> testing 26.12-testing.481), and the other way round
+# (stable 27.0.1-1S26 -> testing 27.1-2T1 is fine, but a version name is
+# only for people: stable 27.1.1-2S10 -> testing 27.1-3T1, made while the
+# owner had not chosen the next number yet, shows it), and the other way round
 # (testing -> stable) nothing is installed until stable has a newer build.
 #
 # The two builds of this run stand for the two channels: the next version

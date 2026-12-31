@@ -10,6 +10,7 @@ separate XeeonOS app.
 
 | Where | Page | xctl |
 | --- | --- | --- |
+| Overview (first row, alone) | the computer (name, model, system, as in About) and the state of the system: Updates (with Install / Restart Now), Extensions, Security, Disk Health, Snapshots, Battery; each row opens its page | `status --json`, `extensions list --json --offline` |
 | System | **Updates** (first row; a dot on it and on System while an update waits for the person) | `update`, `channel`, `update --set-check-interval` |
 | System | **Extensions** | `extensions list --json`, `extensions enable/disable` |
 | System | **Snapshots**, **Disk Health**, **Startup & Recovery** (after GNOME's rows) | `snapshots`, `health`, `boot-menu`, `rollback`, `recovery`, `report` |
@@ -17,21 +18,39 @@ separate XeeonOS app.
 | System > Secure Shell | GNOME's switch runs `ssh-server on/off` (server and port 22) | `ssh-server` |
 | Privacy & Security | **Disk Encryption**, **Firewall** | `encryption`, `firewall` |
 | Power | **Hibernation** group (hibernate after suspend) | `power` |
-| Appearance | **Glass Effect** (between Accent Color and Background): on/off, each part, apps designed for GNOME | none: GSettings `io.github.xeeonos.desktop` ([desktop.md](desktop.md)) |
-| Dock (after Appearance) | size, position, hide automatically, dots of open apps | none: the dock's own GSettings |
+| Appearance | **Glass Effect** (between Accent Color and Background): on/off, each part | none: GSettings `io.github.xeeonos.desktop` ([desktop.md](desktop.md)) |
+| Desktop (after Appearance) | icons on or off, size, layout (aligned to grid, arranged automatically with sort order, free), group by type, home folder, trash, drives | none: GSettings of XeeonOS Desktop Icons |
+| Dock (after Desktop) | size, position, when it hides (automatic: when a window covers it, always, never), dots of open apps, trash | none: the dock's own GSettings |
+
+Opened from its icon, Settings always starts on the **Overview**, not on
+the page used last; a page asked by name (below) opens that page. A page
+opened from the Overview slides in over it, like a GNOME subpage, and going
+back (two-finger swipe, the back arrow, Alt+Left, the mouse back button)
+slides back to the Overview, also from a subpage of System. The
+Overview says only what the pages say, in their words: Security is the
+disk password (Disk Encryption), the firewall (Firewall) and Secure Boot
+(the same EFI variable as GNOME's Device Security); Battery is GNOME's
+Power text, shown only on computers with a battery. Our pages follow
+GNOME's layout: what a page is about is the page's description at its
+top, our rows go in GNOME's groups (Disk Encryption and Firewall in
+Privacy's System group, channel and packages in About's Software
+Information), indicators sit before the arrow.
 
 GNOME's own "Software Updates" row of System is replaced by Updates. A
 page opens from a terminal or a notification with
 `gnome-control-center system xeeonos-updates` (also `xeeonos-extensions`,
 `xeeonos-snapshots`, `xeeonos-health`, `xeeonos-recovery`),
 `gnome-control-center privacy xeeonos-encryption` (or `xeeonos-firewall`)
-`gnome-control-center background xeeonos-glass` and
-`gnome-control-center dock`.
+`gnome-control-center background xeeonos-glass`,
+`gnome-control-center desktop-icons` and `gnome-control-center dock`
+(and `gnome-control-center overview`).
 
 The Dock row is there only while XeeonOS Dock is on: turning the dock off
 (Extensions app, `gnome-extensions disable`, or all extensions off) hides
 it at once, turning it on shows it again, as GNOME hides Mobile Network
-without a modem.
+without a modem. The Desktop row works the same way with XeeonOS Desktop
+Icons; its "Desktop Icons" switch only hides the icons (the extension
+stays on, the row stays).
 
 ## Updates
 
@@ -89,7 +108,15 @@ without a modem.
   a special extension (Flatpak, Printing: what stops working), extensions
   that need the one turned off. Then the switch moves at once, with the
   progress on its row ("Turning on…", "Downloading 42%", "Turning off…").
-  One change at a time.
+- Several at once: a change asked while another runs waits in a queue
+  (*Queued*, with a button that takes it out). Its questions come at the
+  click, against the state the queue will leave, so the queue then goes on
+  by itself, one extension after another (each its own
+  `xeeonos-extension-*@<name>.service`). One that fails says why on its row
+  (**Retry**) and the others go on; at the end a toast sums up ("2 turned
+  on, 1 did not work · ROCm from the next restart"). If the password is
+  not given, the queue stops. polkit remembers the password for a few
+  minutes: a very long queue may ask again.
 - A search box filters by name and description.
 
 The list comes from `xctl extensions list --json`: first with `--offline`
@@ -108,8 +135,11 @@ descriptions are translated with the pages' own texts
   The page reads the state from `/var/lib/xeeonos/encryption`
   (written at boot by `xeeonos-encryption-state.service` and by xctl), so
   it needs no root to show it ([encryption.md](encryption.md)).
-- **Firewall**: closed to incoming connections; the open ports, each
-  removable, and **Open a Port…** (`xctl firewall allow|deny`).
+- **Firewall**: closed to incoming connections; the open ports and
+  **Open a Port…** (`xctl firewall allow|deny`). Only the ports opened by
+  hand have a close button: 22 while the SSH server is on, 53317 of Sharing
+  and what the included extensions open (printing, scanner) close with what
+  opened them.
 - **Snapshots**: the copies of the data partition, and **Take Now**; bringing one back happens in Recovery
   ([snapshots.md](snapshots.md)).
 - **Disk Health**: what the daily check found, and **Check Now**.
@@ -121,8 +151,11 @@ descriptions are translated with the pages' own texts
 
 **Password.** Every change asks for the password of an administrator,
 whoever is at the computer (an administrator types their own); polkit
-remembers it for 5 minutes. The Dock page needs none: its settings are the
-person's own.
+remembers it for 5 minutes. Restart into Recovery is the exception: an
+administrator at the computer (local, active session) restarts without
+it, because Recovery asks for an administrator's password first anyway
+(docs/recovery.md), as when it is picked in the boot menu. The Dock and Desktop pages need none: their
+settings are the person's own.
 
 ## How it works
 
@@ -212,8 +245,8 @@ refreshes them. GNOME's own texts keep GNOME's translations. See
 ## Tests (CI)
 
 - Desktop: screenshots of the Updates page with a version waiting for the
-  restart, of the Extensions page, of the Dock page, of the Glass Effect
-  page (Settings listed among the apps designed for GNOME), and of Settings once
+  restart, of the Extensions page, of the Dock page, of the Desktop page, of the Glass Effect
+  page, and of Settings once
   XeeonOS Dock is turned off (no Dock row); gnome-control-center starts;
   the translations in every language and the icons are there; the polkit
   action for xctl asks for an administrator; the old app is gone; the

@@ -12,27 +12,33 @@ logo='/usr/share/pixmaps/xeeonos-logo-light.svg'
 # everyone, and the applications in the dock.
 [org.gnome.shell]
 always-show-log-out=true
-enabled-extensions=['xeeonos-shell@xeeonos.github.io', 'xeeonos-dock@xeeonos.github.io', 'appindicatorsupport@rgcjonas.gmail.com', 'dynamic-calendar-and-clocks-icons-reborn@thecalamityjoe87.github.com']
+enabled-extensions=['xeeonos-shell@xeeonos.github.io', 'xeeonos-dock@xeeonos.github.io', 'desktop-icons@xeeonos.github.io', 'appindicatorsupport@rgcjonas.gmail.com', 'dynamic-calendar-and-clocks-icons-reborn@thecalamityjoe87.github.com']
 favorite-apps=['org.gnome.Nautilus.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.Calendar.desktop', 'org.gnome.clocks.desktop', 'org.gnome.Weather.desktop', 'org.gnome.Software.desktop', 'org.gnome.Settings.desktop']
 
 # Colours: GNOME's slate accent with the zinc greys of the logo.
 [org.gnome.desktop.interface]
 accent-color='slate'
+# GTK 3 applications: adw-gtk3 in the XeeonOS colours (desktop/gtk3). GTK 3
+# follows neither the accent colour nor dark mode by itself: while this is
+# a theme of XeeonOS, the glass module uses the right one in each
+# application (desktop/glass), and the setting stays as it is.
+gtk-theme='XeeonOS-slate'
 # Fonts of the XeeonOS look: IBM Plex Sans and JetBrains Mono (both SIL Open
 # Font License 1.1, packages ttf-ibm-plex and ttf-jetbrains-mono).
 font-name='IBM Plex Sans 11'
 document-font-name='IBM Plex Sans 11'
 monospace-font-name='JetBrains Mono 10'
 
-# Wallpaper: the cut X of the logo (desktop/wallpaper), light and dark.
+# Wallpaper: "Colline", glass hills (desktop/wallpaper/hills.py), light and
+# dark.
 [org.gnome.desktop.background]
-picture-uri='file:///usr/share/backgrounds/xeeonos/xeeonos-x-light.jxl'
-picture-uri-dark='file:///usr/share/backgrounds/xeeonos/xeeonos-x-dark.jxl'
+picture-uri='file:///usr/share/backgrounds/xeeonos/xeeonos-hills-light.jxl'
+picture-uri-dark='file:///usr/share/backgrounds/xeeonos/xeeonos-hills-dark.jxl'
 picture-options='zoom'
-primary-color='#18181b'
+primary-color='#010a1f'
 
 [org.gnome.desktop.screensaver]
-picture-uri='file:///usr/share/backgrounds/xeeonos/xeeonos-x-dark.jxl'
+picture-uri='file:///usr/share/backgrounds/xeeonos/xeeonos-hills-dark.jxl'
 picture-options='zoom'
 primary-color='#18181b'
 
@@ -46,8 +52,12 @@ clocks=true
 weather=true
 show-temperature=true
 
-# Ptyxis: the XeeonOS terminal colours (palette copied to every user by
-# the user unit xeeonos-desktop-files.service).
+# Duetto, the XeeonOS sounds (desktop/sounds).
+[org.gnome.desktop.sound]
+theme-name='duetto'
+
+# Ptyxis: the XeeonOS terminal colours (a palette that the glass module
+# gives Ptyxis, desktop/glass).
 [org.gnome.Ptyxis.Profile]
 palette='xeeonos'
 

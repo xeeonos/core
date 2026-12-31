@@ -536,7 +536,41 @@ fn ntfs(p: &mut Part) {
         if m.0.join("Windows/System32").is_dir() {
             p.os = Some(windows_name(&m.0));
         }
+        // ntfsresize --force does not look at hibernation, so the file that
+        // holds the memory of a hibernated Windows (or one shut down with
+        // Fast Startup) is read here: shrinking it would lose that memory
+        // and can damage the files Windows had open.
+        if hibernated(&m.0) {
+            p.min_size = None;
+            p.no_shrink = Some(HIBERNATED.into());
+        }
     }
+}
+
+const HIBERNATED: &str =
+    "Windows is hibernated: start Windows and shut it down completely (Shift + Shut down)";
+
+/// Whether hiberfil.sys holds a saved Windows: it then starts with "HIBR"
+/// (or "hibr"), as ntfs-3g checks it; after a normal start Windows clears it.
+fn hibernated(root: &Path) -> bool {
+    let Ok(dir) = fs::read_dir(root) else {
+        return false;
+    };
+    dir.flatten()
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .eq_ignore_ascii_case("hiberfil.sys")
+        })
+        .any(|e| hiberfil_saved(&e.path()))
+}
+
+fn hiberfil_saved(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 4];
+    fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok_and(|_| head.eq_ignore_ascii_case(b"hibr"))
 }
 
 /// "Windows 11", "Windows 10", or just "Windows".
@@ -566,10 +600,7 @@ fn windows_name(root: &Path) -> String {
 /// refuses.
 pub fn parse_ntfsresize(text: &str) -> std::result::Result<u64, String> {
     if text.contains("hibernat") {
-        return Err(
-            "Windows is hibernated: start Windows and shut it down completely (Shift + Shut down)"
-                .into(),
-        );
+        return Err(HIBERNATED.into());
     }
     if text.contains("unclean") || text.contains("inconsistent") || text.contains("chkdsk") {
         return Err(
@@ -808,6 +839,21 @@ mod tests {
         assert!(parts[0].is_esp());
         assert_eq!(parts[1].number, 2);
         assert_eq!(parts[1].start, 206848 * 512);
+    }
+
+    #[test]
+    fn hiberfil() {
+        let dir = std::env::temp_dir().join(format!("xctl-hiberfil-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        assert!(!hibernated(&dir));
+        fs::write(dir.join("hiberfil.sys"), b"\0\0\0\0rest").unwrap();
+        assert!(!hibernated(&dir));
+        fs::write(dir.join("hiberfil.sys"), b"HIBRrest").unwrap();
+        assert!(hibernated(&dir));
+        fs::remove_file(dir.join("hiberfil.sys")).unwrap();
+        fs::write(dir.join("HiberFil.sys"), b"hibrrest").unwrap();
+        assert!(hibernated(&dir));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

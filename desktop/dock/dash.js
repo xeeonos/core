@@ -32,8 +32,10 @@ import {
 // module "Dash" did not export DASH_ANIMATION_TIME in old versions
 // so we just define it like it is defined in Dash;
 // taken from https://gitlab.gnome.org/GNOME/gnome-shell/-/blob/main/js/ui/dash.js
+
+// The app id of XeeonOS Desktop Icons (its .desktop file).
+const DESKTOP_ICONS_APP = 'io.github.xeeonos.DesktopIcons.desktop';
 const DASH_ANIMATION_TIME = Dash.DASH_ANIMATION_TIME ?? 200;
-const DASH_VISIBILITY_TIMEOUT = 3;
 
 const Labels = Object.freeze({
     SHOW_MOUNTS: Symbol('show-mounts'),
@@ -57,8 +59,6 @@ class DockDashItemContainer extends Dash.DashItemContainer {
             this.yExpand = false;
 
         this.label?.add_style_class_name(Theming.PositionStyleClass[position]);
-        if (Docking.DockManager.settings.customThemeShrink)
-            this.label?.add_style_class_name('shrink');
     }
 
     showLabel() {
@@ -123,10 +123,6 @@ const baseIconSizes = [16, 22, 24, 32, 48, 64, 96, 128];
  */
 export const DockDash = GObject.registerClass({
     Properties: {
-        'requires-visibility': GObject.ParamSpec.boolean(
-            'requires-visibility', 'requires-visibility', 'requires-visibility',
-            GObject.ParamFlags.READWRITE,
-            false),
         'max-width': GObject.ParamSpec.int(
             'max-width', 'max-width', 'max-width',
             GObject.ParamFlags.READWRITE,
@@ -338,11 +334,6 @@ export const DockDash = GObject.registerClass({
 
     _onDestroy() {
         this.iconAnimator.destroy();
-
-        if (this._requiresVisibilityTimeout) {
-            GLib.source_remove(this._requiresVisibilityTimeout);
-            delete this._requiresVisibilityTimeout;
-        }
 
         if (this._ensureActorVisibilityTimeoutId) {
             GLib.source_remove(this._ensureActorVisibilityTimeoutId);
@@ -573,12 +564,11 @@ export const DockDash = GObject.registerClass({
                 ensureActorVisibleInScrollView(this._scrollView, item);
         }, this);
 
+        // XeeonOS: an app that asks for attention shows it on its icon; the
+        // dock does not come up for it (hidden is hidden, Ivan).
         appIcon.connectObject('notify::urgent', () => {
-            if (appIcon.urgent) {
+            if (appIcon.urgent)
                 ensureActorVisibleInScrollView(this._scrollView, item);
-                if (Docking.DockManager.settings.showDockUrgentNotify)
-                    this._requireVisibility();
-            }
         }, this);
 
         // Override default AppIcon labelActor, now the
@@ -593,19 +583,6 @@ export const DockDash = GObject.registerClass({
         item.connectObject('notify::size', () => appIcon.updateIconGeometry(), appIcon);
 
         return item;
-    }
-
-    _requireVisibility() {
-        this.requiresVisibility = true;
-
-        if (this._requiresVisibilityTimeout)
-            GLib.source_remove(this._requiresVisibilityTimeout);
-
-        this._requiresVisibilityTimeout = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT,
-            DASH_VISIBILITY_TIMEOUT, () => {
-                this._requiresVisibilityTimeout = 0;
-                this.requiresVisibility = false;
-            });
     }
 
     /**
@@ -776,13 +753,25 @@ export const DockDash = GObject.registerClass({
         this._queueRedisplay();
     }
 
+    // XeeonOS: is any of the dock on the screen? The dock sets it; a hidden
+    // dock takes new and closed apps without animations (no frames drawn
+    // for what nobody sees).
+    isOnScreen() {
+        return this.onScreen?.() ?? true;
+    }
+
     _redisplay() {
         if (!this.mapped)
             return;
 
         const favorites = AppFavorites.getAppFavorites().getFavoriteMap();
 
-        let running = this._appSystem.get_running();
+        // XeeonOS: never the desktop icons program (desktop/desktop-icons).
+        // Its windows become desktop windows only a moment after they
+        // appear, and meanwhile GNOME counts it as a running app, so its
+        // icon flashed in the dock at every login.
+        let running = this._appSystem.get_running().filter(app =>
+            app.get_id() !== DESKTOP_ICONS_APP);
         const dockManager = Docking.DockManager.getDefault();
         const {settings} = dockManager;
 
@@ -790,16 +779,6 @@ export const DockDash = GObject.registerClass({
             xAlign: Clutter.ActorAlign.FILL,
             yAlign: Clutter.ActorAlign.FILL,
         });
-        if (dockManager.settings.dockExtended) {
-            if (!this._isHorizontal) {
-                this._scrollView.yAlign = dockManager.settings.alwaysCenterIcons
-                    ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.START;
-            } else {
-                this._scrollView.xAlign = dockManager.settings.alwaysCenterIcons
-                    ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.START;
-            }
-        }
-
         if (settings.isolateWorkspaces ||
             settings.isolateMonitors) {
             // When using isolation, we filter out apps that have no windows in
@@ -952,8 +931,8 @@ export const DockDash = GObject.registerClass({
             const item = removedActors[i];
 
             // Don't animate item removal when the overview is transitioning
-            // or hidden
-            if (!Main.overview.animationInProgress)
+            // or hidden; nor (XeeonOS) while the dock is out of the screen.
+            if (!Main.overview.animationInProgress && this.isOnScreen())
                 item.animateOutAndDestroy();
             else
                 item.destroy();
@@ -994,7 +973,7 @@ export const DockDash = GObject.registerClass({
         // Skip animations on first run when adding the initial set
         // of items, to avoid all items zooming in at once
         const animate = this._shownInitially &&
-            !Main.layoutManager._startingUp;
+            !Main.layoutManager._startingUp && this.isOnScreen();
 
         if (!this._shownInitially)
             this._shownInitially = true;
@@ -1135,8 +1114,7 @@ export const DockDash = GObject.registerClass({
 
         const {settings} = Docking.DockManager;
         const notifiedProperties = [];
-        const showAppsContainer = settings.showAppsAlwaysInTheEdge || !settings.dockExtended
-            ? this._dashContainer : this._boxContainer;
+        const showAppsContainer = this._dashContainer;
         const needsFirstLastChildWorkaround = Config.PACKAGE_VERSION.split('.')[0] < 49;
 
         if (needsFirstLastChildWorkaround) {

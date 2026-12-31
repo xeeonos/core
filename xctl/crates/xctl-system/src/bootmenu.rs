@@ -138,6 +138,35 @@ pub fn loader_conf(menu: Menu, enroll: bool) -> String {
     conf
 }
 
+/// Settings that XeeonOS writes itself in loader.conf. `default` too:
+/// XeeonOS must be what starts by default, for its first start and for the
+/// return to the previous version after a failed update.
+const OWN_SETTINGS: [&str; 4] = ["timeout", "editor", "secure-boot-enroll", "default"];
+
+/// The other settings of a loader.conf already on the partition (written by
+/// another system that shares systemd-boot, e.g. Arch), kept below XeeonOS's
+/// lines; "" if there are none.
+fn kept_settings(current: &str) -> String {
+    let kept: Vec<&str> = current
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter(|l| {
+            let key = l.split_whitespace().next().unwrap_or("");
+            !OWN_SETTINGS.contains(&key)
+        })
+        .collect();
+    if kept.is_empty() {
+        return String::new();
+    }
+    let mut text = "# Settings of another system on this partition, kept:\n".to_string();
+    for l in kept {
+        text.push_str(l);
+        text.push('\n');
+    }
+    text
+}
+
 /// Write loader.conf and the keys to enroll on the EFI System Partition
 /// `esp`, if they are not as they should be. `keys`: the XeeonOS keys of
 /// this version (None: unsigned build); `enrolled`: Secure Boot is on.
@@ -165,8 +194,9 @@ pub fn write(esp: &Path, menu: Menu, keys: Option<&Path>, enrolled: bool) -> Res
     }
 
     let path = esp.join("loader/loader.conf");
-    let want = loader_conf(menu, enroll);
-    if fs::read_to_string(&path).ok().as_deref() != Some(want.as_str()) {
+    let current = fs::read_to_string(&path).unwrap_or_default();
+    let want = loader_conf(menu, enroll) + &kept_settings(&current);
+    if current != want {
         fs::create_dir_all(esp.join("loader"))?;
         // The ESP is FAT: write a new file, then replace the old one.
         let tmp = esp.join("loader/loader.conf.new");
@@ -202,7 +232,10 @@ fn sync() -> Result<bool> {
     if let Some(running) = version::running() {
         let esp = boot::esp();
         for v in boot::park(&esp, &running)? {
-            println!("Boot menu: XeeonOS {v} kept for rollback, out of the menu");
+            println!(
+                "Boot menu: XeeonOS {} kept for rollback, out of the menu",
+                version::display(&v)
+            );
             changed = true;
         }
         // The version preferred by the last update (boot::prefer) has
@@ -323,6 +356,22 @@ mod tests {
         let conf = fs::read_to_string(esp.join("loader/loader.conf")).unwrap();
         assert!(conf.contains("timeout menu-hidden") && !conf.contains("enroll"));
         assert!(!esp.join("loader/keys/auto").exists());
+
+        // Another system's settings are kept (but not its default or
+        // timeout), and stay the same at the next start.
+        fs::write(
+            esp.join("loader/loader.conf"),
+            "default arch.conf\ntimeout 4\nconsole-mode max\n#beep yes\nauto-entries no\n",
+        )
+        .unwrap();
+        assert!(write(&esp, Menu::Seconds(5), None, false).unwrap());
+        let conf = fs::read_to_string(esp.join("loader/loader.conf")).unwrap();
+        assert!(conf.ends_with(
+            "timeout 5\neditor no\n# Settings of another system on this partition, kept:\n\
+             console-mode max\nauto-entries no\n"
+        ));
+        assert!(!write(&esp, Menu::Seconds(5), None, false).unwrap());
+        fs::write(esp.join("loader/loader.conf"), "#timeout 3\n").unwrap();
 
         // Unsigned build: no keys, no line.
         assert!(write(&esp, Menu::Seconds(5), None, false).unwrap());

@@ -12,7 +12,7 @@ use crate::version::read_os_release;
 /// A /usr slot (partition) on the system disk.
 struct Slot {
     device: String, // e.g. "vda3"
-    label: String,  // e.g. "xeeonos_26.12-testing.42", or "_empty"
+    label: String,  // e.g. "xeeonos_26.12-1T42", or "_empty"
 }
 
 pub fn run(args: &[String]) -> Result<()> {
@@ -80,6 +80,12 @@ pub fn json() -> Result<serde_json::Value> {
         "firewall": {
             "active": crate::firewall::active(),
             "open": crate::firewall::allowed().unwrap_or_default(),
+            "extensions": crate::firewall::openings().iter().map(|o| serde_json::json!({
+                "name": o.name,
+                "ports": o.ports,
+                "from_ports": o.from_ports,
+                "local": o.local,
+            })).collect::<Vec<_>>(),
         },
         "ssh": {
             "running": ssh_running,

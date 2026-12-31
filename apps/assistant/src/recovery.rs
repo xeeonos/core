@@ -14,6 +14,12 @@ use crate::ui::{self, Rcx, XCTL};
 
 const STATUS: &str = "/run/xeeonos-assistant/recovery-status";
 
+// The administrator who unlocked Recovery: not asked again when the main
+// page comes back (after an action, a change of the disk password).
+thread_local! {
+    static UNLOCKED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
 pub fn start(ctx: &Rcx) {
     let _ = std::fs::create_dir_all("/run/xeeonos-assistant");
     ctx.replace(&ui::busy_page(ctx, "loading", &tr("Starting...")));
@@ -30,7 +36,10 @@ pub fn start(ctx: &Rcx) {
             .collect();
         // Like on a Mac: an administrator's password first. Nobody to ask
         // (before the first-boot setup): Recovery is open.
-        if accounts.is_empty() {
+        let unlocked = UNLOCKED.with(|u| u.borrow().clone());
+        if let Some(user) = unlocked.filter(|u| accounts.contains(u)) {
+            ctx.replace(&main_page(&ctx, &info, Some(user)).await);
+        } else if accounts.is_empty() {
             ctx.replace(&main_page(&ctx, &info, None).await);
             if ctx.tour {
                 tour(&ctx, &info);
@@ -68,9 +77,9 @@ fn unlock_page(ctx: &Rcx, info: Value, accounts: Vec<String>) -> adw::Navigation
     let b = button.clone();
     password.connect_changed(move |e| b.set_sensitive(!e.text().is_empty()));
     let subtitle = if accounts.len() > 1 {
-        tr("Recovery needs the password of an administrator of this computer.")
+        tr("Enter the password of an administrator of this computer to use Recovery.")
     } else {
-        tr("Recovery needs the password of {user}, an administrator of this computer.")
+        tr("Enter the password of {user}, an administrator of this computer, to use Recovery.")
             .replace("{user}", &accounts[0])
     };
     let page = ui::page(
@@ -103,6 +112,7 @@ fn unlock_page(ctx: &Rcx, info: Value, accounts: Vec<String>) -> adw::Navigation
                 let (ok, _, _) =
                     ui::run_stdin(&[XCTL.as_str(), "recovery", "--unlock", &user], &typed).await;
                 if ok {
+                    UNLOCKED.with(|u| *u.borrow_mut() = Some(user.clone()));
                     ctx.replace(&main_page(&ctx, &info, Some(user)).await);
                 } else {
                     wrong.set_visible(true);
@@ -119,8 +129,8 @@ fn unlock_page(ctx: &Rcx, info: Value, accounts: Vec<String>) -> adw::Navigation
 }
 
 async fn main_page(ctx: &Rcx, info: &Value, unlocked: Option<String>) -> adw::NavigationPage {
-    let version = info["version"].as_str().unwrap_or("").to_string();
-    let previous = info["previous"].as_str().map(String::from);
+    let version = ui::version_name(info["version"].as_str().unwrap_or(""));
+    let previous = info["previous"].as_str().map(ui::version_label);
     let online = net::online().await;
     let enc = &info["encryption"];
 
@@ -132,7 +142,9 @@ async fn main_page(ctx: &Rcx, info: &Value, unlocked: Option<String>) -> adw::Na
     let reinstall = ui::nav_row(
         "view-refresh-symbolic",
         &tr("Reinstall XeeonOS"),
-        &tr("Download the newest version of the channel. Users, files and settings stay."),
+        &tr(
+            "Downloads and installs the latest version of the current channel. Users, files and settings are kept.",
+        ),
     );
     let rollback = ui::nav_row(
         "edit-undo-symbolic",
@@ -145,7 +157,7 @@ async fn main_page(ctx: &Rcx, info: &Value, unlocked: Option<String>) -> adw::Na
     let restore = ui::nav_row(
         "document-open-recent-symbolic",
         &tr("Restore Data from a Snapshot"),
-        &tr("Settings and files as they were before an update"),
+        &tr("Restores settings and files to how they were before an update"),
     );
     let network = ui::nav_row(
         "network-wireless-symbolic",
@@ -157,7 +169,7 @@ async fn main_page(ctx: &Rcx, info: &Value, unlocked: Option<String>) -> adw::Na
         },
     );
     let password_text = match (enc["password"].as_bool(), enc["tpm"].as_bool()) {
-        (Some(true), Some(true)) => tr("On · unlocked by the TPM"),
+        (Some(true), Some(true)) => tr("On · unlocked with the TPM"),
         (Some(true), _) => tr("On"),
         (Some(false), _) => tr("Off"),
         _ => String::new(),
@@ -170,17 +182,17 @@ async fn main_page(ctx: &Rcx, info: &Value, unlocked: Option<String>) -> adw::Na
     let terminal = ui::nav_row(
         "utilities-terminal-symbolic",
         &tr("Terminal"),
-        &tr("Needs the password of an administrator"),
+        &tr("Requires an administrator password"),
     );
     let install = ui::nav_row(
         "drive-harddisk-symbolic",
         &tr("Install XeeonOS on Another Disk"),
-        &tr("As from the installation medium"),
+        &tr("Same as installing from the installation medium"),
     );
     let erase = ui::nav_row(
         "user-trash-symbolic",
-        &tr("Erase Everything and Start Again"),
-        &tr("Users, files and settings are erased; the first-boot setup starts again"),
+        &tr("Erase All Data and Start Over"),
+        &tr("Erases users, files and settings, then starts the initial setup again"),
     );
     erase.add_css_class("error");
     for r in [&reinstall, &rollback, &restore] {
@@ -248,7 +260,7 @@ async fn main_page(ctx: &Rcx, info: &Value, unlocked: Option<String>) -> adw::Na
         "recovery",
         None,
         "Recovery",
-        &tr("XeeonOS {version} · What do you want to do?").replace("{version}", &version),
+        &tr("XeeonOS {version} · Select an option").replace("{version}", &version),
         &body,
         None,
     )
@@ -281,6 +293,7 @@ fn work_page(
     let ctx = ctx.clone();
     let heading = heading.to_string();
     let tag = tag.to_string();
+    ctx.set_busy(true);
     glib::spawn_future_local(async move {
         let (b, d) = (bar.clone(), detail.clone());
         let pulse = glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
@@ -300,29 +313,53 @@ fn work_page(
         })
         .await;
         pulse.remove();
+        ctx.set_busy(false);
+        // A reinstall that found nothing to install (already the newest
+        // version, or its extensions not published yet): no "Done, restart".
+        let nothing = if ok && tag == "reinstall" {
+            match std::fs::read_to_string(STATUS)
+                .map(|t| ui::parse_status(&t).phase)
+                .as_deref()
+            {
+                Ok("up-to-date") => Some(tr("The latest version of XeeonOS is already installed.")),
+                Ok("waiting") => Some(tr(
+                    "The enabled extensions are not yet available for the latest version. Try again later.",
+                )),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if ok && nothing.is_none() {
+            ctx.closing.set(ui::Closing::Finished);
+        }
         let status = adw::StatusPage::builder()
-            .icon_name(if ok {
-                "emblem-ok-symbolic"
-            } else {
+            .icon_name(if !ok {
                 "dialog-error-symbolic"
-            })
-            .title(if ok {
-                tr("Done")
+            } else if nothing.is_some() {
+                "dialog-information-symbolic"
             } else {
-                tr("It did not work")
+                "object-select-symbolic"
+            })
+            .title(if !ok {
+                tr("The operation failed")
+            } else if nothing.is_some() {
+                tr("Nothing to Install")
+            } else {
+                tr("Done")
             })
             .description(
-                glib::markup_escape_text(&if ok {
-                    done_text
-                } else {
+                glib::markup_escape_text(&if !ok {
                     ui::xctl_error(&errors)
+                } else {
+                    nothing.clone().unwrap_or(done_text)
                 })
                 .as_str(),
             )
             .build();
         let buttons = gtk::Box::new(gtk::Orientation::Vertical, 12);
         buttons.set_halign(gtk::Align::Center);
-        if ok && restart {
+        if ok && restart && nothing.is_none() {
             let r = ui::next_button(&tr("Restart"));
             r.add_css_class("pill");
             r.connect_clicked(|_| ui::power("reboot"));
@@ -365,15 +402,17 @@ fn reinstall_action(ctx: &Rcx) {
         if !net::online().await {
             ui::message(
                 &ctx,
-                &tr("No network"),
-                &tr("Reinstalling downloads XeeonOS: connect to the Internet first (Network)."),
+                &tr("No network connection"),
+                &tr(
+                    "Reinstalling requires downloading XeeonOS. Connect to the Internet first from the Network section.",
+                ),
             );
             return;
         }
         if ui::confirm(
             &ctx,
             &tr("Reinstall XeeonOS?"),
-            &tr("The newest version of XeeonOS is downloaded and installed next to this one. Users, files and settings stay."),
+            &tr("The latest version of XeeonOS will be downloaded and installed alongside the current one. Users, files and settings are kept."),
             &tr("Reinstall"),
             false,
         )
@@ -384,7 +423,7 @@ fn reinstall_action(ctx: &Rcx) {
                 "reinstall",
                 &tr("Reinstalling XeeonOS"),
                 xctl(&["recovery", "reinstall", "--yes"]),
-                tr("Restart to start the new version."),
+                tr("Restart the computer to start the new version."),
                 true,
             );
         }
@@ -398,7 +437,7 @@ fn rollback_action(ctx: &Rcx, previous: &str) {
         if ui::confirm(
             &ctx,
             &tr("Go back to XeeonOS {version}?").replace("{version}", &previous),
-            &tr("The computer starts the previous version from now on. Your data is not changed."),
+            &tr("The previous version will start at the next restart. Your data is not changed."),
             &tr("Go Back"),
             false,
         )
@@ -407,9 +446,9 @@ fn rollback_action(ctx: &Rcx, previous: &str) {
             work_page(
                 &ctx,
                 "rollback",
-                &tr("Going Back"),
+                &tr("Restoring the Previous Version"),
                 xctl(&["recovery", "rollback", "--yes"]),
-                tr("Restart to start the previous version."),
+                tr("Restart the computer to start the previous version."),
                 true,
             );
         }
@@ -425,10 +464,20 @@ fn snapshot_text(name: &str) -> (String, String) {
     } else {
         time.to_string()
     };
-    (
-        format!("{date} {time}").trim().to_string(),
-        why.replace('-', " "),
-    )
+    // The version by the name people read (27.0-1T34 -> "27 (testing
+    // build), build number 1T34"), as Settings > Snapshots shows it; the
+    // snapshot keeps its name.
+    let why = match why {
+        "manual" => tr("Created manually"),
+        "before-restore" => tr("Before a restore"),
+        w => match w.strip_prefix("before-") {
+            Some(version) => {
+                tr("Before {version}").replace("{version}", &ui::version_label(version))
+            }
+            None => w.replace('-', " "),
+        },
+    };
+    (format!("{date} {time}").trim().to_string(), why)
 }
 
 fn restore_page(ctx: &Rcx, snapshots: &Value) -> adw::NavigationPage {
@@ -469,14 +518,16 @@ fn restore_page(ctx: &Rcx, snapshots: &Value) -> adw::NavigationPage {
     if names.is_empty() {
         list.append(
             &adw::ActionRow::builder()
-                .title(tr("No snapshots yet: one is taken before every update."))
+                .title(tr(
+                    "There are no snapshots yet. One is created automatically before each update.",
+                ))
                 .build(),
         );
     }
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.append(&list);
     body.append(&ui::note(&tr(
-        "The data as it is now is saved as a snapshot before restoring: you can go back.",
+        "Before restoring, the current data is saved as a snapshot, so you can undo the restore later.",
     )));
     let page = ui::page(
         ctx,
@@ -484,7 +535,7 @@ fn restore_page(ctx: &Rcx, snapshots: &Value) -> adw::NavigationPage {
         None,
         &tr("Restore Data"),
         &tr(
-            "Choose a snapshot. Settings and files go back to that moment; the system (/usr) does not change.",
+            "Select a snapshot. Settings and files will be restored to that point in time. The system (/usr) is not changed.",
         ),
         &body,
         Some(&button),
@@ -497,7 +548,7 @@ fn restore_page(ctx: &Rcx, snapshots: &Value) -> adw::NavigationPage {
             "restoring",
             &tr("Restoring Data"),
             xctl(&["snapshots", "restore", &name, "--yes"]),
-            tr("Restart to use the restored data."),
+            tr("Restart the computer to use the restored data."),
             true,
         );
     });
@@ -527,7 +578,7 @@ fn encryption_page(ctx: &Rcx, enc: &Value) -> adw::NavigationPage {
     let tpm = adw::SwitchRow::builder()
         .title(tr("Unlock with the security chip (TPM)"))
         .subtitle(tr(
-            "Only with Secure Boot on: the password is needed only if something changes.",
+            "Requires Secure Boot. The password is only asked for if the boot configuration changes.",
         ))
         .active(tpm_on)
         .sensitive(on && (tpm_on || enc["tpm_possible"].as_bool().unwrap_or(false)))
@@ -539,7 +590,9 @@ fn encryption_page(ctx: &Rcx, enc: &Value) -> adw::NavigationPage {
         "encryption",
         None,
         &tr("Disk Password"),
-        &tr("The data on the disk is always encrypted."),
+        &tr(
+            "The disk is always encrypted. Without a password, it is unlocked automatically at startup.",
+        ),
         &list,
         None,
     );
@@ -553,9 +606,9 @@ fn encryption_page(ctx: &Rcx, enc: &Value) -> adw::NavigationPage {
         let row = row.clone();
         glib::spawn_future_local(async move {
             let (title, args): (String, &[&str]) = if want {
-                (tr("The new disk password:"), &["encryption", "on", "--password-stdin"])
+                (tr("Enter the new disk password:"), &["encryption", "on", "--password-stdin"])
             } else {
-                (tr("The current disk password (or the recovery key):"), &["encryption", "off", "--password-stdin"])
+                (tr("Enter the current disk password or the recovery key:"), &["encryption", "off", "--password-stdin"])
             };
             let Some(pw) = ask_password(&c, &tr("Disk Password"), &title, want).await else {
                 row.set_active(on);
@@ -563,17 +616,21 @@ fn encryption_page(ctx: &Rcx, enc: &Value) -> adw::NavigationPage {
             };
             let mut all = vec![XCTL.as_str()];
             all.extend_from_slice(args);
+            row.set_sensitive(false);
+            c.set_busy(true);
             let (ok, out, errors) = ui::run_stdin(&all, &pw).await;
+            row.set_sensitive(true);
+            c.set_busy(false);
             if !ok {
                 row.set_active(on);
-                ui::message(&c, &tr("It did not work"), &ui::xctl_error(&errors));
+                ui::message(&c, &tr("The operation failed"), &ui::xctl_error(&errors));
                 return;
             }
             match find_key(&out) {
                 Some(key) => ui::message(
                     &c,
                     &tr("Recovery Key"),
-                    &format!("{}\n\n{key}\n\n{}", tr("If you forget the disk password, this key is the only way to read your data."), tr("It is shown only now.")),
+                    &format!("{}\n\n{key}\n\n{}", tr("If you forget the disk password, this key is the only way to access your data."), tr("It will not be shown again.")),
                 ),
                 None => c.toast(&tr("Done")),
             }
@@ -581,11 +638,15 @@ fn encryption_page(ctx: &Rcx, enc: &Value) -> adw::NavigationPage {
         });
     });
     let c = ctx.clone();
+    // The state now (it changes while the page is open).
+    let tpm_now = Rc::new(std::cell::Cell::new(tpm_on));
     tpm.connect_active_notify(move |row| {
         let want = row.is_active();
+        let tpm_on = tpm_now.get();
         if want == tpm_on {
             return;
         }
+        let tpm_now = tpm_now.clone();
         let c = c.clone();
         let row = row.clone();
         glib::spawn_future_local(async move {
@@ -593,7 +654,7 @@ fn encryption_page(ctx: &Rcx, enc: &Value) -> adw::NavigationPage {
                 let Some(pw) = ask_password(
                     &c,
                     &tr("TPM"),
-                    &tr("The current disk password (or the recovery key):"),
+                    &tr("Enter the current disk password or the recovery key:"),
                     false,
                 )
                 .await
@@ -601,6 +662,8 @@ fn encryption_page(ctx: &Rcx, enc: &Value) -> adw::NavigationPage {
                     row.set_active(tpm_on);
                     return;
                 };
+                row.set_sensitive(false);
+                c.set_busy(true);
                 let (ok, _, e) = ui::run_stdin(
                     &[XCTL.as_str(), "encryption", "tpm", "on", "--password-stdin"],
                     &pw,
@@ -608,13 +671,18 @@ fn encryption_page(ctx: &Rcx, enc: &Value) -> adw::NavigationPage {
                 .await;
                 (ok, e)
             } else {
+                row.set_sensitive(false);
+                c.set_busy(true);
                 let (ok, _, e) = ui::run(&[XCTL.as_str(), "encryption", "tpm", "off"]).await;
                 (ok, e)
             };
+            row.set_sensitive(true);
+            c.set_busy(false);
             if !ok {
                 row.set_active(tpm_on);
-                ui::message(&c, &tr("It did not work"), &ui::xctl_error(&errors));
+                ui::message(&c, &tr("The operation failed"), &ui::xctl_error(&errors));
             } else {
+                tpm_now.set(want);
                 c.toast(&tr("Done"));
             }
         });
@@ -629,7 +697,7 @@ async fn ask_password(ctx: &Rcx, heading: &str, text: &str, twice: bool) -> Opti
         .title(tr("Password"))
         .build();
     let pw2 = adw::PasswordEntryRow::builder()
-        .title(tr("Repeat the password"))
+        .title(tr("Confirm the password"))
         .build();
     list.append(&pw1);
     if twice {
@@ -686,7 +754,7 @@ fn terminal_action(ctx: &Rcx, admins: &Value, unlocked: Option<&str>) {
         ui::message(
             ctx,
             &tr("Terminal"),
-            &tr("There is no administrator on this computer."),
+            &tr("This computer has no administrator account."),
         );
         return;
     }
@@ -700,7 +768,7 @@ fn terminal_action(ctx: &Rcx, admins: &Value, unlocked: Option<&str>) {
     let d = adw::AlertDialog::new(
         Some(&tr("Terminal")),
         Some(&tr(
-            "The terminal asks for the password of the administrator. In it, sudo -i gives root rights.",
+            "The terminal asks for the administrator password. Use sudo -i to get root privileges.",
         )),
     );
     d.set_extra_child(Some(&list));
@@ -730,8 +798,8 @@ fn terminal_action(ctx: &Rcx, admins: &Value, unlocked: Option<&str>) {
     });
 }
 
-/// The XeeonOS palette of Ptyxis (copied into each user's data folder at
-/// login by xeeonos-desktop-files.service, which does not run here).
+/// The XeeonOS palette of Ptyxis, as a file (the desktop session gives it
+/// to Ptyxis through the glass module, see desktop/glass/xeeonos-glass.c).
 const PALETTE: &str = "/usr/share/xeeonos/ptyxis/xeeonos.palette";
 /// A data folder for the terminal of Recovery, with that palette in it.
 const TERMINAL_DATA: &str = "/run/xeeonos-assistant/terminal-data";
@@ -754,8 +822,8 @@ fn erase_page(ctx: &Rcx) -> adw::NavigationPage {
     // Translators: the word typed to confirm erasing everything.
     let word = tr("ERASE");
     let warn = adw::ActionRow::builder()
-        .title(tr("Users, files, settings and applications are erased."))
-        .subtitle(tr("At the restart the computer is as just installed and the first-boot setup starts. The XeeonOS system stays."))
+        .title(tr("All users, files, settings and applications will be erased."))
+        .subtitle(tr("After the restart, the computer will be as it was after installation and the initial setup will start. XeeonOS itself stays installed."))
         .subtitle_lines(0)
         .build();
     warn.add_prefix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
@@ -781,7 +849,7 @@ fn erase_page(ctx: &Rcx) -> adw::NavigationPage {
         ctx,
         "erase",
         None,
-        &tr("Erase Everything and Start Again"),
+        &tr("Erase All Data and Start Over"),
         "",
         &body,
         Some(&button),
@@ -791,11 +859,21 @@ fn erase_page(ctx: &Rcx) -> adw::NavigationPage {
         if c.tour {
             return;
         }
+        // Erasing ends with a restart: until then, a page that says so
+        // (and no second press).
         let c = c.clone();
+        c.push(&ui::busy_page(
+            &c,
+            "erasing",
+            &tr("Erasing data and restarting..."),
+        ));
+        c.set_busy(true);
         glib::spawn_future_local(async move {
             let (ok, _, errors) = ui::run(&[XCTL.as_str(), "recovery", "erase", "--yes"]).await;
             if !ok {
-                ui::message(&c, &tr("It did not work"), &ui::xctl_error(&errors));
+                c.set_busy(false);
+                c.nav.pop();
+                ui::message(&c, &tr("The operation failed"), &ui::xctl_error(&errors));
             }
         });
     });
@@ -807,7 +885,7 @@ fn erase_page(ctx: &Rcx) -> adw::NavigationPage {
 fn tour(ctx: &Rcx, _info: &Value) {
     let rows = [
         tr("Restore Data from a Snapshot"),
-        tr("Erase Everything and Start Again"),
+        tr("Erase All Data and Start Over"),
         tr("Disk Password"),
     ];
     let steps: Vec<Box<dyn Fn()>> = rows
@@ -838,6 +916,22 @@ mod tests {
             ("2026-12-04 01:12".to_string(), "update".to_string())
         );
         assert_eq!(snapshot_text("odd").0, "odd");
+        assert_eq!(
+            snapshot_text("2026-12-27_203000-before-27.0-1T34").1,
+            "Before 27 (testing build), build number 1T34"
+        );
+        assert_eq!(
+            snapshot_text("2026-12-20_101500-before-26.12.7").1,
+            "Before 26.12.7"
+        );
+        assert_eq!(
+            snapshot_text("2026-12-20_101500-before-27.0-1S35").1,
+            "Before 27"
+        );
+        assert_eq!(
+            snapshot_text("2026-12-20_101500-manual").1,
+            "Created manually"
+        );
     }
 
     #[test]

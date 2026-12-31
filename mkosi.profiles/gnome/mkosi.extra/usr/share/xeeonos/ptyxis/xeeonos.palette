@@ -1,7 +1,8 @@
 # The XeeonOS terminal colours (Ptyxis, docs/desktop.md): zinc background
-# and text, slate prompt and blue, GNOME's green for "ok". Copied to
-# ~/.local/share/org.gnome.Ptyxis/palettes at every login; the default
-# profile uses it (zz-xeeonos.gschema.override).
+# and text, slate prompt and blue, GNOME's green for "ok". Ptyxis finds it
+# among its own palettes (the glass module adds it as a resource, built into
+# palettes.gresource by desktop/build.sh); the default profile uses it
+# (zz-xeeonos.gschema.override). Recovery's terminal copies it.
 [Palette]
 Name=XeeonOS
 # Shown among the main palettes in Preferences, not only under "show all"

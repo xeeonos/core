@@ -211,10 +211,10 @@ pub fn run_install(args: &[String]) -> Result<()> {
                 return Err(err("give the disk with --disk (no terminal to ask on)"));
             }
             let Some((language, keyboard)) = crate::setup::ask_installer_locale()? else {
-                return Err(err("stopped; nothing was changed"));
+                return stopped();
             };
             if !show_checks()? {
-                return Err(err("stopped; nothing was changed"));
+                return stopped();
             }
             // As in the graphical installer: the network before the choices,
             // when the system is downloaded.
@@ -223,16 +223,12 @@ pub fn run_install(args: &[String]) -> Result<()> {
             }
             let disks = disks::disks(false)?;
             let Some(mut p) = editor::choose(disks)? else {
-                return Err(err("stopped; nothing was changed"));
+                return stopped();
             };
             p.encrypt = ui::yes_no(
                 &tr("Disk password"),
                 &tr(
-                    "The data on the disk is always encrypted. Should a password be asked \
-                 every time the computer starts?\n\n- Yes: a stolen disk cannot be read \
-                 without the password. You choose it at the first start, and get a \
-                 recovery key.\n- No: the computer starts without it.\n\nIt can be \
-                 changed at any time (xctl encryption, or Recovery).",
+                    "The disk is always encrypted. Do you want a password to be asked for at every startup?\n\n- Yes: if the disk is lost or stolen, its data cannot be read without the password. You will choose it at the first startup and receive a recovery key.\n- No: the disk is unlocked automatically and the computer starts without asking for a password.\n\nYou can change this at any time with xctl encryption or from Recovery.",
                 ),
                 false,
             )?;
@@ -256,7 +252,7 @@ pub fn run_install(args: &[String]) -> Result<()> {
         return Err(err(layout.errors.join("\n")));
     }
     if !a.yes && a.plan.is_none() && !editor::confirm(&disk, &plan, &ops)? {
-        return Err(err("stopped; nothing was changed"));
+        return stopped();
     }
 
     // 2. The installation itself. Under the progress bar of the windows,
@@ -278,7 +274,7 @@ pub fn run_install(args: &[String]) -> Result<()> {
             if ui::interactive()
                 && std::env::var_os("XCTL_STATUS").is_none()
                 && ui::yes_no(
-                    &tr("XeeonOS is installed"),
+                    &tr("Installation complete"),
                     &tr("{done}\n\nRestart now?").replace("{done}", &done.to_string()),
                     false,
                 )?
@@ -445,19 +441,21 @@ fn install(
         }
     };
     let payload = find_payload(&dir)?;
-    progress.step(
+    progress.step_fill(
         "verify",
-        &format!(
-            "Checking the files of XeeonOS {}...",
-            crate::version::display(&payload.version)
-        ),
+        "Checking the files of XeeonOS {version}...",
+        &[(
+            "version",
+            crate::version::display(&payload.version).as_str(),
+        )],
     );
     check_hashes(&dir).map_err(|_| err("the installation files are damaged"))?;
 
     // 2. Partitions.
-    progress.step(
+    progress.step_fill(
         "partitions",
-        &format!("Creating the partitions on {}...", disk.path),
+        "Creating the partitions on {disk}...",
+        &[("disk", disk.path.as_str())],
     );
     // (The ESP may just have been mounted to measure it: let udev finish.)
     let _ = run("udevadm", &["settle"]);
@@ -564,7 +562,10 @@ fn show_checks() -> Result<bool> {
                 format!("{title}: {text}")
             })
             .collect();
-        ui::message(&tr("XeeonOS cannot be installed here"), &text.join("\n\n"))?;
+        ui::message(
+            &tr("XeeonOS cannot be installed on this computer"),
+            &text.join("\n\n"),
+        )?;
         return Ok(false);
     }
     if warnings.is_empty() {
@@ -586,6 +587,13 @@ fn show_checks() -> Result<bool> {
 
 fn size_of(file: &Path) -> u64 {
     fs::metadata(file).map(|m| m.len()).unwrap_or(0)
+}
+
+/// The person said No (or Back) before anything was written: not an error,
+/// so Recovery goes back to its menu instead of "It did not work".
+fn stopped() -> Result<()> {
+    println!("Stopped: nothing was changed.");
+    Ok(())
 }
 
 /// Free bytes in an existing EFI System Partition (mounted read-only).
@@ -667,8 +675,7 @@ fn wait_for_network() -> Result<()> {
         let set_up = ui::yes_no(
             &tr("Network"),
             &tr(
-                "This installation medium downloads XeeonOS (about 2 GB): it needs a \
-             connection to the Internet, and there is none.\n\nSet up the network now?",
+                "This installation medium downloads XeeonOS from the Internet (about 2 GB), but no Internet connection is available.\n\nDo you want to set up the network now?",
             ),
             false,
         )?;
@@ -898,22 +905,39 @@ fn partition_of_type(disk: &str, kind: &str) -> Result<String> {
 /// systemd-boot (also as the fallback loader EFI/BOOT/BOOTX64.EFI, so the
 /// disk starts even without a firmware boot entry) and the kernel, into the
 /// boot partition if there is one, else into the ESP. systemd-boot also
-/// shows the other systems it finds (e.g. Windows).
+/// shows the other systems it finds (e.g. Windows). A fallback loader of
+/// another system (Windows, GRUB...) is put back after bootctl: XeeonOS
+/// then starts from its firmware boot entry, which bootctl creates.
 fn install_boot(esp: &Path, boot: Option<&Path>, p: &Payload) -> Result<()> {
+    let fallback = esp.join("EFI/BOOT/BOOTX64.EFI");
+    let other_fallback = fs::read(&fallback).ok().filter(|d| !is_systemd_boot(d));
+    // The firmware's boot entry is called XeeonOS (bootctl's own name is
+    // "Linux Boot Manager").
     let mut args = vec![
         "install".to_string(),
         format!("--esp-path={}", esp.display()),
+        "--efi-boot-option-description=XeeonOS".to_string(),
     ];
     if let Some(b) = boot {
         args.push(format!("--boot-path={}", b.display()));
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     run("bootctl", &args)?;
+    if let Some(data) = other_fallback {
+        fs::write(&fallback, data)?;
+        fs::File::open(&fallback)?.sync_all()?;
+    }
     let linux = boot.unwrap_or(esp).join("EFI/Linux");
     fs::create_dir_all(&linux)?;
     fs::copy(&p.uki, linux.join(format!("xeeonos_{}.efi", p.version)))?;
     fs::File::open(&linux)?.sync_all()?;
     Ok(())
+}
+
+/// Whether an EFI program is systemd-boot (it carries its LoaderInfo).
+fn is_systemd_boot(data: &[u8]) -> bool {
+    let mark = b"#### LoaderInfo: systemd-boot";
+    data.windows(mark.len()).any(|w| w == mark)
 }
 
 /// The boot menu and Secure Boot (docs/boot-menu.md, docs/secure-boot.md).
@@ -1011,25 +1035,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn systemd_boot_or_not() {
+        assert!(is_systemd_boot(
+            b"MZ...#### LoaderInfo: systemd-boot 259.1-1-arch ####..."
+        ));
+        assert!(!is_systemd_boot(b"MZ...Windows Boot Manager..."));
+        assert!(!is_systemd_boot(b""));
+    }
+
+    #[test]
     fn installed_files() {
         let names: Vec<String> = [
             "SHA256SUMS",
             "ci-hello.conf",
-            "xeeonos_26.11-testing.9.build.txt",
-            "xeeonos_26.11-testing.9.ci-hello.xext",
-            "xeeonos_26.11-testing.9.efi",
-            "xeeonos_26.11-testing.9.pkgdb.tar.zst",
-            "xeeonos_26.11-testing.9.usr-x86-64-verity.3cbb.raw.zst",
-            "xeeonos_26.11-testing.9.usr-x86-64.d699.raw.zst",
+            "xeeonos_26.11-1T9.build.txt",
+            "xeeonos_26.11-1T9.ci-hello.xext",
+            "xeeonos_26.11-1T9.efi",
+            "xeeonos_26.11-1T9.pkgdb.tar.zst",
+            "xeeonos_26.11-1T9.usr-x86-64-verity.3cbb.raw.zst",
+            "xeeonos_26.11-1T9.usr-x86-64.d699.raw.zst",
         ]
         .map(String::from)
         .to_vec();
         assert_eq!(
             files_to_install(&names).unwrap(),
             [
-                "xeeonos_26.11-testing.9.efi",
-                "xeeonos_26.11-testing.9.usr-x86-64-verity.3cbb.raw.zst",
-                "xeeonos_26.11-testing.9.usr-x86-64.d699.raw.zst",
+                "xeeonos_26.11-1T9.efi",
+                "xeeonos_26.11-1T9.usr-x86-64-verity.3cbb.raw.zst",
+                "xeeonos_26.11-1T9.usr-x86-64.d699.raw.zst",
             ]
         );
         assert!(files_to_install(&["SHA256SUMS".to_string()]).is_err());

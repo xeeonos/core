@@ -299,7 +299,7 @@ fn ask_language(a: &mut Answers) -> Result<bool> {
     items.push(("other".into(), tr("Other...")));
     let Some(mut choice) = ui::menu(
         &tr("Welcome to XeeonOS"),
-        &tr("Choose your language:"),
+        &tr("Select your language:"),
         &items,
         Some(&a.language),
     )?
@@ -308,7 +308,11 @@ fn ask_language(a: &mut Answers) -> Result<bool> {
         return Ok(false);
     };
     if choice == "other" {
-        let Some(typed) = ui::input(&tr("Language"), &tr("A language, e.g. nl_NL.UTF-8:"), "")?
+        let Some(typed) = ui::input(
+            &tr("Language"),
+            &tr("Enter a language, for example nl_NL.UTF-8:"),
+            "",
+        )?
         else {
             return Ok(false);
         };
@@ -339,7 +343,7 @@ fn ask_keyboard(a: &mut Answers) -> Result<bool> {
     items.push(("other".into(), tr("Other...")));
     let Some(mut choice) = ui::menu(
         &tr("Keyboard"),
-        &tr("Choose the keyboard layout. It works as soon as you choose it."),
+        &tr("Select your keyboard layout. It takes effect immediately."),
         &items,
         Some(&a.keyboard),
     )?
@@ -349,7 +353,7 @@ fn ask_keyboard(a: &mut Answers) -> Result<bool> {
     if choice == "other" {
         let Some(typed) = ui::input(
             &tr("Keyboard"),
-            &tr("A keyboard layout, e.g. sv-latin1:"),
+            &tr("Enter a keyboard layout, for example sv-latin1:"),
             "",
         )?
         else {
@@ -380,7 +384,7 @@ fn ask_timezone(a: &mut Answers) -> Result<bool> {
         let items: Vec<(String, String)> = regions.iter().map(|r| (r.clone(), r.clone())).collect();
         let Some(region) = ui::menu(
             &tr("Time zone"),
-            &tr("Now: {timezone}. Choose the region:")
+            &tr("Current time zone: {timezone}. Select your region:")
                 .replace("{timezone}", &a.timezone.to_string()),
             &items,
             Some(&current_region),
@@ -398,7 +402,7 @@ fn ask_timezone(a: &mut Answers) -> Result<bool> {
                 .collect();
             match ui::menu(
                 &tr("Time zone"),
-                &tr("Choose the city:"),
+                &tr("Select your city:"),
                 &items,
                 Some(&a.timezone),
             )? {
@@ -418,12 +422,9 @@ fn ask_timezone(a: &mut Answers) -> Result<bool> {
 fn ask_apps(a: &mut Answers) -> Result<bool> {
     a.apps = ui::yes_no(
         &tr("Applications"),
-        &tr("Install the default applications from Flathub?\n\n\
-         Web browser, mail, text editor, image and document viewers, \
-         calculator, videos, camera, calendar, contacts and a few more.\n\n\
-         They are downloaded in the background as soon as there is a network \
-         connection. Any of them can be removed later, and others added, \
-         with Software."),
+        &tr(
+            "Install the default applications from Flathub?\n\nWeb browser, email, text editor, image and document viewers, calculator, video player, camera, calendar, contacts and a few others.\n\nThey will be downloaded in the background as soon as a network connection is available. You can remove them or install others at any time from Software.",
+        ),
         false,
     )?;
     Ok(true)
@@ -433,7 +434,7 @@ fn ask_hostname(a: &mut Answers) -> Result<bool> {
     loop {
         let Some(name) = ui::input(
             &tr("Computer name"),
-            &tr("The name of this computer on the network:"),
+            &tr("Enter the name of this computer on the network:"),
             &a.hostname,
         )?
         else {
@@ -450,7 +451,11 @@ fn ask_hostname(a: &mut Answers) -> Result<bool> {
 }
 
 fn ask_account(a: &mut Answers) -> Result<bool> {
-    let Some(fullname) = ui::input(&tr("Your account"), &tr("Your full name:"), &a.fullname)?
+    let Some(fullname) = ui::input(
+        &tr("Your account"),
+        &tr("Enter your full name:"),
+        &a.fullname,
+    )?
     else {
         return Ok(false);
     };
@@ -467,7 +472,7 @@ fn ask_account(a: &mut Answers) -> Result<bool> {
     loop {
         let Some(user) = ui::input(
             &tr("Your account"),
-            &tr("Your user name (lowercase letters and digits):"),
+            &tr("Enter your user name (lowercase letters and digits only):"),
             &suggested,
         )?
         else {
@@ -484,7 +489,7 @@ fn ask_account(a: &mut Answers) -> Result<bool> {
     loop {
         let Some(first) = ui::password(
             &tr("Your account"),
-            &tr("Password for {user}:").replace("{user}", &a.user.to_string()),
+            &tr("Enter the password for {user}:").replace("{user}", &a.user.to_string()),
         )?
         else {
             return ask_account(a);
@@ -493,7 +498,10 @@ fn ask_account(a: &mut Answers) -> Result<bool> {
             ui::message(&tr("Your account"), &tr("The password cannot be empty."))?;
             continue;
         }
-        let Some(again) = ui::password(&tr("Your account"), &tr("The same password again:"))?
+        let Some(again) = ui::password(
+            &tr("Your account"),
+            &tr("Enter the password again to confirm:"),
+        )?
         else {
             continue;
         };
@@ -503,14 +511,13 @@ fn ask_account(a: &mut Answers) -> Result<bool> {
         }
         ui::message(
             &tr("Your account"),
-            &tr("The passwords do not match, try again."),
+            &tr("The passwords do not match. Try again."),
         )?;
     }
     a.admin = ui::yes_no(
         &tr("Your account"),
         &tr(
-            "Make {user} an administrator?\n\nAn administrator can change the system \
-             settings and use sudo. The first account is usually an administrator.",
+            "Make {user} an administrator?\n\nAn administrator can change system settings and use sudo. The first account is usually an administrator.",
         )
         .replace("{user}", &a.user.to_string()),
         false,
@@ -524,9 +531,7 @@ fn ask_disk_password(a: &mut Answers) -> Result<bool> {
     let same = ui::yes_no(
         &tr("Disk password"),
         &tr(
-            "You chose to protect this disk with a password, asked at every start \
-         before anything else.\n\nUse your account password for the disk too?\n\n\
-         (It is typed with the keyboard layout of the system.)",
+            "You chose to protect this disk with a password, which will be asked for at every startup before the system starts.\n\nUse your account password for the disk too?\n\n(At startup, it is typed using the system keyboard layout.)",
         ),
         false,
     )?;
@@ -542,10 +547,7 @@ fn ask_disk_password(a: &mut Answers) -> Result<bool> {
         a.tpm = ui::yes_no(
             &tr("Disk password"),
             &tr(
-                "This computer has a TPM chip and Secure Boot is on: the TPM can open \
-             the disk by itself when this system starts unchanged, so the password \
-             is needed only if something changed (another system, the firmware \
-             settings).\n\nUse the TPM?",
+                "This computer has a TPM chip and Secure Boot is on. The TPM can unlock the disk automatically when this system starts unchanged, so the password is only asked for if something has changed (for example another system or the firmware settings).\n\nUse the TPM?",
             ),
             false,
         )?;

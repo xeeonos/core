@@ -45,6 +45,30 @@ LAYOUT_FILES = [
     ["usr/share/kbd/keymaps/"],
     ["usr/share/xkeyboard-config-2/symbols/it", "usr/share/X11/xkb/symbols/it"],
 ]
+# To lay the system extensions over /usr before the switch to the system
+# (xeeonos-extensions-early.service): the modules an extension image needs
+# (loop device, erofs, overlay over /usr) and the programs of the script.
+EARLY_MODULES = ["loop", "dm_mod", "overlay", "erofs"]
+EARLY_FILES = [
+    ["usr/bin/systemd-sysext"],
+    ["usr/bin/chroot"],
+    ["usr/bin/timeout"],
+    ["usr/bin/mountpoint"],
+    ["usr/lib/xeeonos/extensions-early"],
+    ["usr/lib/systemd/system/xeeonos-extensions-early.service"],
+]
+# The boot screen's fonts (Plymouth without fontconfig opens these names):
+# Adwaita Sans for its words, Adwaita Mono for the log shown with Esc (bold
+# for the names of the services, which systemd writes in bold).
+FONT_FILES = [
+    ["usr/share/fonts/Plymouth.ttf"],
+    ["usr/share/fonts/Plymouth-monospace.ttf"],
+    ["usr/share/fonts/Plymouth-monospace-bold.ttf"],
+    ["usr/share/fonts/Adwaita/AdwaitaSans-Regular.ttf"],
+    ["usr/share/fonts/Adwaita/AdwaitaMono-Regular.ttf"],
+    ["usr/share/fonts/Adwaita/AdwaitaMono-Bold.ttf"],
+    ["usr/lib/xeeonos/plymouth-slow"],
+]
 
 
 def section(data: bytes, wanted: str) -> bytes:
@@ -79,6 +103,52 @@ def cpio_files(data: bytes, wanted: str) -> bytes:
         offset = (start + name_size + 3) & ~3
         found += data[offset : offset + size]
     return found
+
+
+def cpio_sizes(data: bytes) -> dict[str, int]:
+    """Size of each entry of the newc cpio archives in `data`, by path."""
+    sizes = {}
+    for m in re.finditer(rb"07070[12]([0-9A-Fa-f]{104})", data):
+        fields = m.group(1)
+        size = int(fields[48:56], 16)
+        name_size = int(fields[88:96], 16)
+        name = data[m.end() : m.end() + name_size - 1].decode(errors="replace").lstrip("./")
+        if name and name != "TRAILER!!!":
+            sizes[name] = size
+    return sizes
+
+
+def group(path: str) -> str:
+    """What a file of the initrd belongs to, for the size list: firmware by
+    vendor, modules by kernel folder, the rest by folder."""
+    parts = path.split("/")
+    if path.startswith("usr/lib/firmware/"):
+        return "/".join(parts[:4])
+    if path.startswith("usr/lib/modules/") and "kernel" in parts:
+        i = parts.index("kernel")
+        return "modules: " + "/".join(parts[i + 1 : i + 3])
+    return "/".join(parts[:3])
+
+
+def print_sizes(sizes: dict[str, int], label: str) -> None:
+    """The 12 biggest groups of files (uncompressed sizes)."""
+    groups: dict[str, int] = {}
+    for path, size in sizes.items():
+        groups[group(path)] = groups.get(group(path), 0) + size
+    for name, size in sorted(groups.items(), key=lambda g: -g[1])[:12]:
+        print(f"INITRD-SIZE {label} {size / MIB:6.1f} MiB  {name}")
+
+
+def initrd_archive(initrd: bytes) -> bytes:
+    """The initrd's own files (not the modules), uncompressed: its zstd
+    compressed cpio archive, found by the zstd magic number."""
+    start = 0
+    while (start := initrd.find(b"\x28\xb5\x2f\xfd", start)) >= 0:
+        out = subprocess.run(["zstd", "-dcq"], input=initrd[start:], capture_output=True).stdout
+        if len(re.findall(rb"07070[12]", out[:1 << 20])) > 100:
+            return out
+        start += 4
+    return b""
 
 
 def initrd_paths(initrd: bytes) -> set[str]:
@@ -133,12 +203,29 @@ def main() -> None:
     # mkosi writes it as zstd, which Python reads only from 3.14 on, so the
     # zstd command decompresses it.
     files = initrd_paths(initrd)
+    # Where the size goes (uncompressed): the modules and firmware archive
+    # as it is in the UKI, and the initrd's own files.
+    print_sizes({n: s for n, s in cpio_sizes(initrd).items()
+                 if n.startswith(("usr/lib/modules/", "usr/lib/firmware/"))}, "modules")
+    print_sizes(cpio_sizes(initrd_archive(initrd)), "files")
     for prefixes in LAYOUT_FILES:
         count = sum(1 for n in files if n.startswith(tuple(prefixes)))
         print(f"INITRD-LAYOUT-{prefixes[0]} {count if count else 'MISSING'}")
         if not count:
             print("  xkb files:", sorted(n for n in files if "xkb" in n)[:10])
         failed |= count == 0
+    for name in EARLY_MODULES:
+        where = "module" if name in modules else "built-in" if name in builtin else "MISSING"
+        print(f"INITRD-EXTENSIONS-{name} {where}")
+        failed |= where == "MISSING"
+    for paths in EARLY_FILES:
+        found = any(n in files for n in paths)
+        print(f"INITRD-EXTENSIONS-{paths[0]} {'yes' if found else 'MISSING'}")
+        failed |= not found
+    for paths in FONT_FILES:
+        found = any(n in files for n in paths)
+        print(f"INITRD-SCREEN-{paths[0]} {'yes' if found else 'MISSING'}")
+        failed |= not found
     for name in ABSENT:
         found = name in modules
         print(f"INITRD-ABSENT-{name} {'NO, it is there' if found else 'yes'}")
