@@ -19,6 +19,9 @@ publish job). Sections:
     (tools/arch-snapshot.py);
   - Known issues: the open "accepted-bug" issues (Arch bugs shipped with a
     security fix).
+A version with a text of its own, docs/releases/<version>.md (27.0.md),
+shows that text instead of the list of changes; the Arch Linux part and the
+known issues still follow it.
 The previous version is the newest tag of the channel on GitHub
 (v<YY.M>[.<P>]-<c>S<n> for stable, v<YY.M>-<c>T<n> for testing; the newest
 by build code) other than
@@ -274,6 +277,12 @@ def main():
         out += ["", "## Known issues", "",
                 "Arch bugs shipped together with a security fix:", ""]
         out += [f"- {t} ([#{n}]({u}))" for n, t, u in bugs]
+
+    # The text written for this version, in place of the list of changes.
+    own = HERE.parent / "docs/releases" / f"{version.split('-')[0]}.md"
+    if channel == "stable" and own.is_file():
+        out = [own.read_text().rstrip(), "", "---", "",
+               "## Arch Linux: packages, news and security fixes"] + out[out.index("## Arch Linux") + 1:]
 
     text = "\n".join(out)
     # GitHub release notes hold at most 125000 characters.

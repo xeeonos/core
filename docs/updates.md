@@ -302,6 +302,9 @@ severity), the Arch news in between, the important packages and new major
 versions, every package that changes (folded), and the known issues (open
 `accepted-bug` issues). It is the text of the GitHub release, and it is in
 the summary of the publishing run.
+A stable version can have a text of its own, `docs/releases/<version>.md`
+(`27.0.md`; one line per paragraph, because GitHub keeps the line breaks):
+it takes the place of the list of pull requests, and the Arch part follows.
 
 GitHub takes files up to 2 GiB: a bigger network ISO would not be published
 (the run shows a warning); it stays in the run's artifact `xeeonos-iso-net`.
